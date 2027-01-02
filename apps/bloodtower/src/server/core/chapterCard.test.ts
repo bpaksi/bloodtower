@@ -22,6 +22,7 @@ import {
 import { stepClock } from "../timing/clock.ts";
 import { createMockTower } from "../tower/mock.ts";
 import { bloodtowerTowerFromMock } from "../tower/testAdapter.ts";
+import { CHAPTER_VOICE_MAX_MS } from "./chapterVoice.ts";
 import { loadStoryCatalog } from "./loadStories.ts";
 import { movesAtOnce } from "./movesKit.ts";
 import { type CoreSession, createCoreSession } from "./session.ts";
@@ -119,6 +120,7 @@ const realGame = async (
       seed,
       allowTestSeed: true,
       stories: catalog.stories,
+      packs: () => catalog.packs,
       playContent: catalog.defaultPlay ?? PROVING_GROUNDS_PLAY,
       packVersion: "0.1.0",
       store,
@@ -285,6 +287,61 @@ const winFinale = async (game: Game) => {
 };
 
 const SEED = "c315~test-event:none";
+
+describe("#1516 the chapter card lets its voice finish", () => {
+  const stageSeq = (game: Game): number => {
+    const stage = game.session.projectBoard({
+      code: "000000",
+      url: "http://x",
+      reachable: true,
+    }).stage;
+    expect(stage?.beat).toBe("chapter.start");
+    return stage?.seq ?? -1;
+  };
+  const tv = async (game: Game, moment: "started" | "ended") => {
+    game.session.stageMoment(moment, stageSeq(game));
+    await game.session.whenIdle();
+  };
+
+  it("holds a take longer than 4 s until the TV says the beat ended", async () => {
+    const game = await realGame(SEED);
+    await tv(game, "started");
+    await game.tick(8_000);
+    expect(beat(game)?.stage).toBe("card");
+    await tv(game, "ended");
+    expect(beat(game)).toBeNull();
+    expect(shellLog(game)).toEqual(["chapter-card-1:timeout"]);
+  });
+
+  it("stays for the full 4 s when the beat ends at once, as a take that cannot play does", async () => {
+    const game = await realGame(SEED);
+    await tv(game, "started");
+    await tv(game, "ended");
+    await game.tick(3_800);
+    expect(beat(game)?.stage).toBe("card");
+    await game.tick(200);
+    expect(beat(game)).toBeNull();
+  });
+
+  it("does not wait for ever for a TV that never says the beat ended", async () => {
+    const game = await realGame(SEED);
+    await tv(game, "started");
+    await game.tick(4_000);
+    await game.tick(CHAPTER_VOICE_MAX_MS - 4_000 - 200);
+    expect(beat(game)?.stage).toBe("card");
+    await game.tick(200);
+    expect(beat(game)).toBeNull();
+  });
+
+  it("a Continue on the card has no voice to wait for and ends after 4 s", async () => {
+    const game = await realGame(SEED);
+    await tv(game, "started");
+    const again = await game.restart();
+    expect(beat(again)?.stage).toBe("card");
+    await again.tick(4_000);
+    expect(beat(again)).toBeNull();
+  });
+});
 
 describe("C3/15 the chapter card at the start", () => {
   it("EV-01, EV-06, EV-08, EV-09, EV-11: the card shows with CUE-004, no Next, and moves on after 4 s", async () => {

@@ -5,12 +5,15 @@ import { type Layers, pickLayers } from "./layers.ts";
 import { CHANNELS, type Channel, type Levels, levelToGain } from "./levels.ts";
 import { loopPointsFor } from "./loopPoints.ts";
 import { LayerMixer, type LoopChannel, type LoopHandle, type MixerBackend } from "./mixer.ts";
+import type { PreviewResult } from "./preview.ts";
 import { type AudioFile, SIGNATURE } from "./tracks.ts";
 
 /** The bed gives way to the tower in about half a second. */
 const DUCK_TIME_CONSTANT = 0.12;
 /** The sound switch answers at once, with no click in the speakers. */
 const MUTE_TIME_CONSTANT = 0.03;
+/** The loops step aside for a Test sample, so the sample can be told from the bed (#1517). */
+const PREVIEW_TIME_CONSTANT = 0.08;
 /** How late a one-off sound may start and still belong to what is on the TV. */
 const CUE_LATE_MS = 400;
 
@@ -53,6 +56,11 @@ export class BoardAudio {
   /** Every channel feeds this one gain, so the tower's sound can duck all of them (R3-UI-60). */
   private duck: GainNode | null = null;
   private duckTarget = 1;
+  /** One gain per looping channel, between its loops and its level. A Test sample turns them down. */
+  private loops = new Map<LoopChannel, GainNode>();
+  private preview: AudioBufferSourceNode | null = null;
+  /** Counts Test presses: only the newest may start its sample. */
+  private previews = 0;
   /** The landing's sound switch, after everything else, so off is silence for every channel. */
   private master: GainNode | null = null;
   private muted = false;
@@ -159,6 +167,10 @@ export class BoardAudio {
       gain.gain.value = levelToGain(this.levels[channel]);
       gain.connect(duck);
       this.gains.set(channel, gain);
+      if (channel === "voice") continue;
+      const loops = context.createGain();
+      loops.connect(gain);
+      this.loops.set(channel, loops);
     }
     this.resume(refused);
     this.mixer = new LayerMixer(this.backend(context));
@@ -257,20 +269,75 @@ export class BoardAudio {
     this.mixer?.apply(layers);
   }
 
-  /** The short test clip behind a Sound dialog slider. It stops by itself. */
-  test(channel: Channel): void {
-    this.resume();
+  /**
+   * The short test clip behind a Sound dialog slider, at that slider's level. It stops by itself,
+   * and the looping beds are quiet while it plays. The answer says that it started, or why not
+   * (#1517); every failure is also logged. A newer press stops the one before.
+   */
+  async test(channel: Channel): Promise<PreviewResult> {
     const context = this.context;
     const gain = this.gains.get(channel);
-    if (!context || !gain) return;
+    if (!context || !gain) return { ok: false, code: "BT-PREVIEW-NO-AUDIO" };
+    if (this.muted) return { ok: false, code: "BT-PREVIEW-MUTED" };
+    if (levelToGain(this.levels[channel]) === 0) return { ok: false, code: "BT-PREVIEW-ZERO" };
+    this.previews += 1;
+    const press = this.previews;
+    this.preview?.stop();
+    this.preview = null;
     const { file, seconds } = TEST_CLIPS[channel];
-    this.withBuffer(context, file, (buffer) => {
+    try {
+      await context.resume();
+    } catch (error) {
+      reportAudioStartRefused(error);
+      return { ok: false, code: "BT-PREVIEW-BLOCKED" };
+    }
+    let buffer: AudioBuffer;
+    try {
+      buffer = await this.buffer(context, file);
+    } catch (error) {
+      this.unavailable(file, error);
+      return { ok: false, code: "BT-PREVIEW-LOAD" };
+    }
+    // A later press has taken over, and it says how it went.
+    if (press !== this.previews) return { ok: true, ended: Promise.resolve() };
+    try {
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.connect(gain);
+      const ended = new Promise<void>((resolve) => {
+        source.onended = () => {
+          if (this.preview === source) {
+            this.preview = null;
+            this.loopsAt(1);
+          }
+          resolve();
+        };
+      });
       source.start(0);
       source.stop(context.currentTime + seconds);
-    });
+      this.preview = source;
+      this.loopsAt(0);
+      return { ok: true, ended };
+    } catch (error) {
+      this.loopsAt(1);
+      void reportPageLog({
+        level: "error",
+        code: "audio-preview",
+        message: `The ${channel} sample could not be played: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        source: "board",
+      });
+      return { ok: false, code: "BT-PREVIEW-FAILED" };
+    }
+  }
+
+  private loopsAt(level: number): void {
+    const context = this.context;
+    if (!context) return;
+    for (const loops of this.loops.values()) {
+      loops.gain.setTargetAtTime(level, context.currentTime, PREVIEW_TIME_CONSTANT);
+    }
   }
 
   /** A one-shot on a channel, such as the landing sting or the game-chosen motif. */
@@ -290,7 +357,7 @@ export class BoardAudio {
   private backend(context: AudioContext): MixerBackend {
     return {
       startLoop: (file: AudioFile, channel: LoopChannel, seconds: number): LoopHandle => {
-        const out = this.gains.get(channel);
+        const out = this.loops.get(channel);
         const track = context.createGain();
         track.gain.setValueAtTime(0, context.currentTime);
         track.gain.linearRampToValueAtTime(1, context.currentTime + seconds);
@@ -338,17 +405,19 @@ export class BoardAudio {
   ): void {
     this.buffer(context, file)
       .then(use)
-      .catch((error: unknown) => {
-        this.buffers.delete(file.url);
-        void reportPageLog({
-          level: "warn",
-          code: "audio-unavailable",
-          message: `Audio unavailable ${file.url}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          source: "board",
-        });
-      });
+      .catch((error: unknown) => this.unavailable(file, error));
+  }
+
+  private unavailable(file: AudioFile, error: unknown): void {
+    this.buffers.delete(file.url);
+    void reportPageLog({
+      level: "warn",
+      code: "audio-unavailable",
+      message: `Audio unavailable ${file.url}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+      source: "board",
+    });
   }
 
   private buffer(context: AudioContext, file: AudioFile): Promise<AudioBuffer> {

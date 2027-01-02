@@ -4,6 +4,7 @@ import { StagePlayer } from "@dark-tower/stage-player";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
 import { macPointer } from "../../lib/audio/macPointer.ts";
+import { type PreviewStatus, previewPlaying, previewRefused } from "../../lib/audio/preview.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
@@ -169,6 +170,8 @@ export function TitleScreen() {
   const audio = useStoryAudio();
   const openBoard = useOpenBoard();
   const [soundOpen, setSoundOpen] = useState(false);
+  const [preview, setPreview] = useState<PreviewStatus | null>(null);
+  const previewPress = useRef(0);
   const [activeIntro, setActiveIntro] = useState<ActiveIntro | null>(null);
   const [introKey, setIntroKey] = useState(0);
   const introOpen = activeIntro !== null;
@@ -298,6 +301,7 @@ export function TitleScreen() {
 
   const openSound = () => {
     audio.reload();
+    setPreview(null);
     setSoundOpen(true);
     unlockMac();
   };
@@ -355,7 +359,45 @@ export function TitleScreen() {
   };
 
   const onLevelChange = (channel: Channel, level: number) => {
+    setPreview(null);
     audio.setLevel(channel, level);
+  };
+
+  const testLevel = (channel: Channel) => {
+    previewPress.current += 1;
+    const press = previewPress.current;
+    // Only the newest press speaks.
+    const say = (next: PreviewStatus | null) => {
+      if (press === previewPress.current) setPreview(next);
+    };
+    if (!macPointer()) {
+      say(previewRefused(channel, "BT-PREVIEW-HOST"));
+      return;
+    }
+    unlockMac();
+    audio
+      .test(channel)
+      .then(async (result) => {
+        if (!result.ok) {
+          say(previewRefused(channel, result.code));
+          return;
+        }
+        say(previewPlaying(channel, audio.levels[channel]));
+        await result.ended;
+        say(null);
+      })
+      .catch((error: unknown) => {
+        void reportPageLog({
+          level: "error",
+          code: "audio-preview",
+          message: `The ${channel} sample could not be played: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          source: "board",
+          screen: "title",
+        });
+        say(previewRefused(channel, "BT-PREVIEW-FAILED"));
+      });
   };
 
   return (
@@ -591,10 +633,11 @@ export function TitleScreen() {
           levels={audio.levels}
           muted={audio.muted}
           onLevelChange={onLevelChange}
-          onTest={(channel) => {
-            if (!macPointer()) return;
-            unlockMac();
-            audio.test(channel);
+          preview={preview}
+          onTest={testLevel}
+          onRestoreDefaults={() => {
+            setPreview(null);
+            audio.restoreLevels();
           }}
           onContinue={() => setSoundOpen(false)}
         />

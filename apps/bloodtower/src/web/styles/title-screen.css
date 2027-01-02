@@ -229,13 +229,22 @@
   object-fit: contain;
 }
 
+/* Low on the TV, under the action (#1530). Each side leaves Skip's corner free. */
 .bt-intro-stage .stage-caption {
-  bottom: max(6%, 5rem);
-  max-width: min(86%, 56rem);
+  bottom: max(3%, 1.25rem);
+  width: max-content;
+  max-width: min(calc(100% - 22rem), 56rem);
   font-size: clamp(1.25rem, 2.2vw, 2rem);
   line-height: 1.35;
   pointer-events: none;
   z-index: 2;
+}
+/* A narrow page has no room beside Skip: the words sit above it. */
+@media (max-width: 48rem) {
+  .bt-intro-stage .stage-caption {
+    bottom: max(6%, 5rem);
+    max-width: 86%;
+  }
 }
 
 .bt-intro-video {
