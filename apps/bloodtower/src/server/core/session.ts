@@ -831,10 +831,13 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         );
       }
       sounds.cancel();
-      if (volumeStepOn(state)) {
-        volumeFailed = true;
-        state = { ...state, sound: {} };
+      // stepShell may already have paused for tower-lost. The cancelled preview
+      // won't send a result, so release its lock without resetting other iPads.
+      if (previewPending(state)) {
+        const completed = Object.entries(state.sound).filter(([, sound]) => sound.pending === null);
+        state = { ...state, sound: Object.fromEntries(completed) };
       }
+      if (volumeStepOn(state)) volumeFailed = true;
       if (state.gearPanel === "volume") clearPanel(state);
     }
     if (!volumeStepOn(state)) volumeFailed = false;

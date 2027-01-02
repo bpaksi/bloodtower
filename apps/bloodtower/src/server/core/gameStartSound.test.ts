@@ -211,6 +211,53 @@ it.each(["reconnect", "go-on-without"])(
   },
 );
 
+it.each(["before the answer", "during the playback hold"])(
+  "a drop %s unlocks both iPads for a fresh startup preview after manual recovery",
+  async (timing) => {
+    vi.useFakeTimers();
+    const { session, act, hold, sounds, mock, pad, second, told } = await boot(true);
+    const answer = timing === "before the answer" ? hold() : undefined;
+    await act("volume-1", "volume-play");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(session.projectDevice(second).gear?.volumeBusy).toBe(true);
+    mock.loseConnection();
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+    expect(session.state().pause?.cause).toBe("tower-lost");
+    expect(told).toEqual([expect.stringContaining("tower-command-failed")]);
+
+    const reconnect = session.projectDevice(pad).actions.find((a) => a.actionId === "reconnect");
+    expect(reconnect?.open).toBe(true);
+    await act(reconnect?.promptId ?? "", "reconnect");
+    await act("tower-calibrate", "tower-calibrate");
+    session.syncTowerSnapshot();
+    await session.whenIdle();
+    await act("tower-facing-same", "tower-facing-same");
+    expect(session.state().screen).toBe("pick-story");
+    expect(session.projectDevice(pad).actions.find((a) => a.promptId === "volume-2")?.open).toBe(
+      true,
+    );
+    // Neither a late answer nor the cancelled timer can reopen Keep or retry the sample.
+    answer?.();
+    await vi.advanceTimersByTimeAsync(60000);
+    await session.whenIdle();
+    expect(sounds).toEqual([58]);
+    for (const device of [pad, second]) {
+      const actions = session.projectDevice(device).actions;
+      expect(actions.filter((a) => a.actionId === "volume-play" && a.open)).toHaveLength(3);
+      expect(actions.find((a) => a.actionId === "volume-keep")?.open).toBe(false);
+    }
+
+    await act("volume-2", "volume-play");
+    await vi.advanceTimersByTimeAsync(4000);
+    await act("volume-keep", "volume-keep");
+    expect(session.state().keptVolume).toBe(2);
+    await act("continue-pick-story-test", "continue");
+    expect(session.state().screen).toBe("game-settings");
+    expect(sounds).toEqual([58, 58]);
+  },
+);
+
 it("holds both iPads through acknowledgment and the estimated tail, including a queued story press", async () => {
   vi.useFakeTimers();
   const { session, pad, second, act, sounds } = await boot(true);
