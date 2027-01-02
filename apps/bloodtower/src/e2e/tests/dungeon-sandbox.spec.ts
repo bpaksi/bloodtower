@@ -124,6 +124,10 @@ const startGame = async (run: Run): Promise<Game> => {
   await passChapterCard(pad, session.waitClock);
   await expect(board.locator("#band [data-days-left]")).toBeVisible({ timeout: 20_000 });
   await expect(board.locator("[data-waiting]")).toHaveText(/is choosing/, { timeout: 20_000 });
+  // #1481: the pack names its own quests in the TV's leads.
+  await expect(board.locator('[data-lead="prince-fortress"]').first()).toContainText(
+    questOf("prince-fortress").label,
+  );
   return game;
 };
 
@@ -414,6 +418,10 @@ test.describe("The dungeon sandbox", { tag: "@ipad-only" }, () => {
         await resume("prince-camp");
         await expect(temper()).toBeVisible();
         await expect(news()).toHaveCount(0);
+        // #1481: the prize under the fire reads by the pack's own name.
+        await expect(game.board.locator("[data-camp]")).toContainText(
+          SANDBOX_ITEMS["prince-camp"].label,
+        );
         await press(game, "encampment", "choice-writ");
         await press(game, "encampment", `pick-${HERO}`);
         await left(game, "encampment");
@@ -454,6 +462,7 @@ test.describe("The dungeon sandbox", { tag: "@ipad-only" }, () => {
       await test.step("Shrine: the Ruins' sigil lights the Sun Altar", async () => {
         await enterDungeon(game, "prince-shrine");
         const sun = () => game.board.locator('[data-shrine-altar="sun"]');
+        await expect(sun()).toContainText(`Give up: ${SANDBOX_ITEMS["prince-ruins"].label}`);
         await press(game, "shrine", "altar-sun");
         await press(game, "shrine", "offer");
         await expect(sun()).toHaveAttribute("data-state", "lit");

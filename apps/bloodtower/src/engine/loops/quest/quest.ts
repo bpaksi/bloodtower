@@ -1,6 +1,6 @@
 import type { DungeonOutcome } from "@dark-tower/pack-core";
 import { gainCorruption } from "../../rules/corruption/index.ts";
-import { questItemName } from "../../views/questItems.ts";
+import { itemNameIn } from "../../views/questItems.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { piecesAfterQuest } from "../chapter/pieces.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
@@ -100,7 +100,7 @@ const missingItemReason = (
   if (!option.needsItem || holdsItem(store, presentHeroes(play, groupId), option.needsItem)) {
     return null;
   }
-  return `needs ${questItemName(option.needsItem).replace(/^The /, "the ")}`;
+  return `needs ${itemNameIn(store.itemNames, option.needsItem).replace(/^The /, "the ")}`;
 };
 
 const pendingOf = (store: QuestStore, def: QuestDef, heroes: string[]): Pending | null => {

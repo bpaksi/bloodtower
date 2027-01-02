@@ -451,6 +451,8 @@ export type ViewState = {
   gear?: GearView;
   /** The starting-purse step, on the TV and the iPads (#1185); null elsewhere. */
   chance?: ChanceView | null;
+  /** The story pack's own item names by item id (#1481), on the TV and every iPad. */
+  itemNames?: Record<string, string>;
   /** The setup list the table is on (DEC-1010), on the TV and every iPad. */
   setupList?: SetupListView | null;
   /**

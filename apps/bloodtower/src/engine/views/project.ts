@@ -89,6 +89,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       ...(state.gear ? { gear: state.gear } : {}),
       ...(state.chance ? { chance: state.chance } : {}),
       ...(state.setupList ? { setupList: state.setupList } : {}),
+      ...(state.itemNames ? { itemNames: state.itemNames } : {}),
       ...(state.openingLedger ? { openingLedger: state.openingLedger } : {}),
       ...(state.firstMove
         ? { firstMove: { line: state.firstMove.line, group: state.firstMove.group } }
@@ -185,6 +186,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
     ...(state.help ? { help: state.help } : {}),
     ...(state.chance ? { chance: state.chance } : {}),
     ...(state.setupList ? { setupList: state.setupList } : {}),
+    ...(state.itemNames ? { itemNames: state.itemNames } : {}),
     ...(firstMove && movesFirst ? { firstMoveHint: firstMove.ipad } : {}),
     ...(state.gear ? { gear: state.gear } : {}),
     ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),

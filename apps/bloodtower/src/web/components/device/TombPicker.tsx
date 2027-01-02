@@ -1,7 +1,7 @@
 "use client";
 
 import type { DeviceView, TombScene } from "bloodtower-protocols";
-import { QUEST_ITEM_NAMES } from "../../../engine/views/questItems.ts";
+import { questItemName } from "../../../engine/views/questItems.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { TOMB_COPY } from "../board/TombBoard.tsx";
 import { FightHeading } from "./TowerMark.tsx";
@@ -36,11 +36,14 @@ export const isTombButton = (action: Offered): boolean => action.actionId === TO
 export const tombSceneFor = (view: DeviceView): TombScene | null =>
   view.screen === "play" ? (view.table?.tomb ?? null) : null;
 
+const knownName = (item: string): string | null => {
+  const name = questItemName(item);
+  return name === "unavailable" ? null : name;
+};
+
 /** Who the pick is for, by the item the guardian left. */
 const itemTitle = (item: string | undefined): string =>
-  item === "signet"
-    ? TOMB_COPY.signetTitle
-    : TOMB_COPY.itemTitle((item && QUEST_ITEM_NAMES[item]) || null);
+  item === "signet" ? TOMB_COPY.signetTitle : TOMB_COPY.itemTitle(item ? knownName(item) : null);
 
 const holdsOne = (view: DeviceView, tomb: TombScene): boolean =>
   view.heroes.some((hero) => tomb.heroIds.includes(hero.id));

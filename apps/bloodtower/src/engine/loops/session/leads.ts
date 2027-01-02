@@ -37,7 +37,7 @@ export const questLeads = (play: PlayState, actingHeroId: string | null): QuestL
   return tokens
     .map((token) => ({
       questId: token.questId,
-      name: questName(token.questId),
+      name: questName(play, token.questId),
       spaceId: token.spaceId,
       spaceName: token.spaceName,
       kingdomLabel: board.kingdoms.find((row) => row.id === token.kingdom)?.label ?? token.kingdom,

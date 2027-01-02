@@ -14,6 +14,7 @@ import {
   stageEndedMessageSchema,
   stageStartedMessageSchema,
 } from "bloodtower-protocols";
+import { showPackItemNames } from "../../engine/views/questItems.ts";
 
 /** Survives a refresh in this tab. A new tab joins again. */
 export const DEVICE_TOKEN_KEY = "bloodtower.deviceToken";
@@ -204,10 +205,12 @@ export const openSession = (options: SessionOptions): SessionClient => {
         return;
       }
       if (message.data.type === "boardView") {
+        showPackItemNames(message.data.payload.itemNames);
         options.onBoardView(message.data.payload);
         return;
       }
       if (message.data.type === "deviceView") {
+        showPackItemNames(message.data.payload.itemNames);
         options.onDeviceView(message.data.payload);
         return;
       }

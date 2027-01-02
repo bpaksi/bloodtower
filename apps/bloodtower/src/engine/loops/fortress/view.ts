@@ -1,8 +1,8 @@
 import { FORTRESS_GATE } from "@dark-tower/pack-core";
 import type { FortressScene } from "../../../protocols/v2/views.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { allHpKnown, dungeonPrompt, heroesOf, readPrompt } from "../quest/dungeonKit.ts";
+import { playItemName } from "../quest/store.ts";
 import { fortressLayout, fortressPaths } from "./graph.ts";
 import { FORTRESS_LOOP_ID, type FortressLocal, fallenOf, fortressPressesOf } from "./loop.ts";
 import {
@@ -94,7 +94,7 @@ export const fortressSceneOf = (
             return promptId ? [{ heroId, name: nameOf(heroId), promptId }] : [];
           })
         : [],
-    item: step.kind === "pick" ? questItemName(step.item) : null,
+    item: step.kind === "pick" ? playItemName(play, step.item) : null,
     hpUnknown: !allHpKnown(play, heroIds),
     wait:
       step.kind === "banner" && !step.waitDone

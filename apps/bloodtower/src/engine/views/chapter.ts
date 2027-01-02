@@ -4,6 +4,7 @@ import { isFinale, tryChapters } from "../loops/chapter/chapters.ts";
 import { tableDonePromptId, tableSealOpenPromptId } from "../loops/chapter/loop.ts";
 import type { PlayState } from "../loops/chapter/playState.ts";
 import { parseFellPrompt } from "../loops/day/skull.ts";
+import { tryQuests } from "../loops/quest/store.ts";
 
 /*
  * C3/15 (UI-020, UI-044, PT-21): the chapter card, the stamped won card, the close Scroll, the
@@ -48,7 +49,11 @@ export const CHAPTER_COPY_LINES = {
   stampWon: "Cleared",
   sealBoon: (boon: string) => `Its glyph lends you strength: ${boon}.`,
   tableTitle: "Set the table",
-  tableTokens: (quests: string[]) => `Quest tokens: ${quests.join(", ")}`,
+  // A Set the table row holds 200 characters, and a pack's own quest names may pass that (#1481).
+  tableTokens: (quests: string[]) => {
+    const line = `Quest tokens: ${quests.join(", ")}`;
+    return line.length <= 200 ? line : `${line.slice(0, 199)}…`;
+  },
   tableSkulls: "Freed skulls",
   tableDone: "Done",
   /** The iPad's card on a game's last seal break (C4/08 EV-07). */
@@ -183,7 +188,8 @@ export const fallenPick = (
   };
 };
 
-const questName = (id: string): string => QUEST_TOKEN_NAMES[id] ?? id;
+const questName = (play: PlayState, id: string): string =>
+  tryQuests(play)?.questNames?.[id] ?? QUEST_TOKEN_NAMES[id] ?? id;
 
 /** The chapter beat on screen now, or null on the days (or with no chapter plan). */
 export const buildChapterBeat = (
@@ -220,7 +226,9 @@ export const buildChapterBeat = (
         ...(store.table.pieces?.map((label, index) => ({ id: `place-${index + 1}`, label })) ?? [
           {
             id: "tokens",
-            label: CHAPTER_COPY_LINES.tableTokens(store.table.quests.map(questName)),
+            label: CHAPTER_COPY_LINES.tableTokens(
+              store.table.quests.map((id) => questName(play, id)),
+            ),
           },
         ]),
       ] as ChapterTableRowView[])

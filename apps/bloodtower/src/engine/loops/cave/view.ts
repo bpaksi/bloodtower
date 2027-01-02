@@ -1,5 +1,4 @@
 import type { CaveScene } from "../../../protocols/v2/views.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import {
   allHpKnown,
@@ -8,6 +7,7 @@ import {
   holdsAdvantage,
   readPrompt,
 } from "../quest/dungeonKit.ts";
+import { playItemName } from "../quest/store.ts";
 import {
   CAVE_LOOP_ID,
   CAVE_SCENT_FULL,
@@ -104,7 +104,7 @@ export const caveSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Cave
             return promptId ? [{ heroId, name: nameOf(heroId), promptId }] : [];
           })
         : [],
-    item: step.kind === "pick" ? questItemName(step.item) : null,
+    item: step.kind === "pick" ? playItemName(play, step.item) : null,
     hpUnknown: !allHpKnown(play, heroIds),
     wait:
       step.kind === "found" && !step.waitDone

@@ -1,7 +1,7 @@
 import type { ShrineScene } from "../../../protocols/v2/views.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { dungeonPrompt, heroesOf, holdsAdvantage, readPrompt } from "../quest/dungeonKit.ts";
+import { playItemName } from "../quest/store.ts";
 import {
   altarBlock,
   altarState,
@@ -16,7 +16,7 @@ import { type Altar, shrineConfigOf, shrineRecordOf } from "./record.ts";
 type Stack = readonly { loopId: string; local: unknown }[];
 type NameOf = (heroId: string) => string;
 
-const asksOf = ({ offering }: Altar): string => {
+const asksOf = (play: PlayState, { offering }: Altar): string => {
   switch (offering.kind) {
     case "gold":
       return `${offering.amount} gold`;
@@ -25,20 +25,20 @@ const asksOf = ({ offering }: Altar): string => {
     case "corruption":
       return "One corruption";
     case "item":
-      return `Give up: ${questItemName(offering.item)}`;
+      return `Give up: ${playItemName(play, offering.item)}`;
     default:
       return "A binding oath";
   }
 };
 
-const givesOf = ({ blessing }: Altar): string => {
+const givesOf = (play: PlayState, { blessing }: Altar): string => {
   switch (blessing.kind) {
     case "gold":
       return `${blessing.amount} gold`;
     case "heal-full":
       return "Every hero healed to full";
     default:
-      return questItemName(blessing.item);
+      return playItemName(play, blessing.item);
   }
 };
 
@@ -78,8 +78,8 @@ export const shrineSceneOf = (
         id: altar.id,
         name: altar.name,
         state,
-        asks: asksOf(altar),
-        gives: givesOf(altar),
+        asks: asksOf(play, altar),
+        gives: givesOf(play, altar),
         blocked: state === "unlit" ? altarBlock(play, heroIds, altar) : null,
         hidden: sees && state === "unlit" ? (altar.hidden ?? null) : null,
         promptId: press("altar", String(at)),
@@ -96,7 +96,7 @@ export const shrineSceneOf = (
             return promptId ? [{ heroId, name: nameOf(heroId), promptId }] : [];
           })
         : [],
-    item: step.kind === "pick" ? questItemName(step.item) : null,
+    item: step.kind === "pick" ? playItemName(play, step.item) : null,
     wait:
       step.kind === "beat" && !step.waitDone
         ? { holdMs: step.wait.maxMs, lineId: step.wait.lineId }

@@ -1,7 +1,7 @@
 import { CAMP_STEPS, type CampScene, HAGGLE_FACES } from "../../../protocols/v2/views.ts";
 import { itemName } from "../../rules/items/index.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type { PlayState } from "../chapter/playState.ts";
+import { playItemName } from "../quest/store.ts";
 import {
   blockOf,
   CAMP_LOOP_ID,
@@ -32,13 +32,13 @@ const moodOf = (temper: number): CampScene["mood"] => {
 };
 
 /** A goods id's name. An id the game has no name for reads "unavailable", never the raw id. */
-const goodsName = (id: string): string => itemName(id) ?? questItemName(id);
+const goodsName = (play: PlayState, id: string): string => itemName(id) ?? playItemName(play, id);
 
-const priceOf = (choice: CampChoice): CampScene["choices"][number]["price"] => {
+const priceOf = (play: PlayState, choice: CampChoice): CampScene["choices"][number]["price"] => {
   if (!choice.price) return { kind: "free" };
   return "gold" in choice.price
     ? { kind: "gold", gold: choice.price.gold }
-    : { kind: "item", name: questItemName(choice.price.item) };
+    : { kind: "item", name: playItemName(play, choice.price.item) };
 };
 
 /** What lies on the blanket: each thing a choice sells, gone once a once-only choice took it. */
@@ -51,11 +51,11 @@ const goodsOf = (play: PlayState, questId: string, used: readonly string[]): Cam
     const name =
       gives.kind === "prize"
         ? prize
-          ? questItemName(prize)
+          ? playItemName(play, prize)
           : null
         : gives.kind === "item"
-          ? questItemName(gives.item)
-          : goodsName(gives.goods);
+          ? playItemName(play, gives.item)
+          : goodsName(play, gives.goods);
     const key = gives.kind === "prize" ? "prize" : choice.id;
     if (name === null || seen.has(key)) return [];
     seen.add(key);
@@ -95,7 +95,7 @@ export const campSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Camp
         ? openChoices(play, local.questId, record).map((choice) => ({
             id: choice.id,
             label: choice.label,
-            price: priceOf(choice),
+            price: priceOf(play, choice),
             temper: choice.temper,
             haggle: choice.haggle === true,
             blocked: blockOf(play, local, heroIds, choice),
@@ -115,7 +115,8 @@ export const campSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Camp
       step.kind === "pick"
         ? {
             award: step.award,
-            name: step.award === "potion" ? goodsName(step.item) : questItemName(step.item),
+            name:
+              step.award === "potion" ? goodsName(play, step.item) : playItemName(play, step.item),
             picks: heroIds.map((heroId) => ({
               heroId,
               name: nameOf(heroId),
@@ -126,7 +127,7 @@ export const campSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Camp
     note:
       step.kind === "camp" && step.note
         ? step.note.kind === "taken"
-          ? { kind: "taken", name: goodsName(step.note.goods) }
+          ? { kind: "taken", name: goodsName(play, step.note.goods) }
           : { kind: step.note.kind, name: null }
         : null,
     wait:
