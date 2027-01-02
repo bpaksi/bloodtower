@@ -213,3 +213,60 @@ export const shortestDepth = (tomb: TombLayout, roomId: number): number => {
   }
   return -1;
 };
+
+/**
+ * The last fork on the path from the entrance to `at` that still has another open branch
+ * (an unfound room, an uncleared room, or an unfound Exit), falling back to the nearest ancestor
+ * with at least two doors when every branch is exhausted. Null when `at` is not a non-guardian
+ * dead end or has no fork above it (Bob, 2026-12-27, #1405 Q1 / 1a).
+ */
+export const lastFork = (
+  layout: TombLayout,
+  at: number,
+  state: { found: readonly number[]; cleared: readonly number[]; exitFound: boolean },
+): number | null => {
+  const current = layout.rooms[at];
+  if (!current || current.kind === "guardian" || Object.keys(current.doors).length > 0) {
+    return null;
+  }
+  const parent = new Map<number, number>();
+  const queue = [0];
+  for (const id of queue) {
+    const room = layout.rooms[id];
+    if (!room) continue;
+    for (const door of Object.values(room.doors)) {
+      if (typeof door !== "number" || door === 0 || parent.has(door)) continue;
+      parent.set(door, id);
+      queue.push(door);
+    }
+  }
+  if (at !== 0 && !parent.has(at)) return null;
+
+  const hasOpenBranch = (door: Door, seen: Set<number>): boolean => {
+    if (door === "exit") return !state.exitFound;
+    if (seen.has(door)) return false;
+    seen.add(door);
+    if (!state.found.includes(door) || !state.cleared.includes(door)) return true;
+    const room = layout.rooms[door];
+    if (!room) return false;
+    return Object.values(room.doors).some((child) => hasOpenBranch(child, seen));
+  };
+
+  let fallback: number | null = null;
+  let child = at;
+  let cursor = parent.get(child);
+  while (cursor !== undefined) {
+    const fork = cursor;
+    const room = layout.rooms[fork];
+    if (room) {
+      const others = Object.values(room.doors).filter((door) => door !== child);
+      if (others.length > 0) {
+        if (fallback === null) fallback = fork;
+        if (others.some((door) => hasOpenBranch(door, new Set([fork])))) return fork;
+      }
+    }
+    child = fork;
+    cursor = parent.get(child);
+  }
+  return fallback;
+};

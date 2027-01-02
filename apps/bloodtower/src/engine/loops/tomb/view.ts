@@ -184,6 +184,8 @@ export const tombLabel = (promptId: string, nameOf: NameOf): string => {
       return "Bold";
     case "guard":
       return "On guard";
+    case "back":
+      return "Back to the last fork";
     case "leave":
       return "Leave";
     case "skull":

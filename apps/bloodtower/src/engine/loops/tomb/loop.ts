@@ -8,7 +8,7 @@ import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, setHeroSheet } from "../day/clock.ts";
 import { ensureQuests, holdsBoon } from "../quest/store.ts";
 import { recordOffer, shellState } from "../session/shellRef.ts";
-import { DIRECTIONS, type Direction, type Door, type TombHint } from "./layout.ts";
+import { DIRECTIONS, type Direction, type Door, lastFork, type TombHint } from "./layout.ts";
 import { openTomb, type TombRecord, tombDefOf, tombTuningFrom } from "./record.ts";
 import { giveBackExtras, settleSkullReward, skullRewardNow, skullRewardOf } from "./skull.ts";
 
@@ -95,7 +95,7 @@ const REFUSED = "That press does not fit what the Tomb is asking.";
 export const tombPrompt = (
   groupId: string,
   serial: number,
-  verb: "listen" | "bold" | "guard" | "leave" | "victim" | "signet" | "skull",
+  verb: "listen" | "bold" | "guard" | "back" | "leave" | "victim" | "signet" | "skull",
   arg?: string,
 ): string => `tomb--${groupId}--${serial}--${verb}${arg === undefined ? "" : `--${arg}`}`;
 
@@ -113,6 +113,10 @@ export const heroesOf = (play: PlayState, groupId: string): string[] => {
 /** The doors out of where the group stands; none at the Exit. */
 export const doorsAt = (record: TombRecord, at: Door): Partial<Record<Direction, Door>> =>
   at === "exit" ? {} : (record.layout.rooms[at]?.doors ?? {});
+
+/** The fork room to return to from a non-guardian dead end, or null elsewhere (#1434). */
+export const backtrackTarget = (record: TombRecord, at: Door): number | null =>
+  typeof at === "number" ? lastFork(record.layout, at, record) : null;
 
 type Offer = { promptId: string };
 
@@ -136,6 +140,7 @@ export const tombOffersOf = (
     const open = DIRECTIONS.filter(
       (d) => doors[d] !== undefined && (step.kind === "room" || step.direction === d),
     );
+    const back = step.kind === "room" && backtrackTarget(record, local.at) !== null;
     return [
       ...open.flatMap((d) => {
         const listened = local.listened.includes(doors[d] as Door);
@@ -146,6 +151,7 @@ export const tombOffersOf = (
           offer("guard", d),
         ];
       }),
+      ...(back ? [offer("back")] : []),
       offer("leave"),
     ];
   }
@@ -452,6 +458,11 @@ export const handleTombPress = (local: TombLocal, promptId: string): TombLocal =
   const [, , , verb, arg] = promptId.split("--");
   const step = local.step;
   if (verb === "leave") return finish(local, "left");
+  if (verb === "back") {
+    const fork = backtrackTarget(recordOf(local), local.at);
+    if (fork === null) return refused(local);
+    return toStep(local, { kind: "room" }, { at: fork, heard: null, clues: {} });
+  }
   if (verb === "listen") {
     const direction = arg as Direction;
     const record = recordOf(local);

@@ -190,6 +190,11 @@ export function TombPicker({
   // At the guardian's door only that corridor is asked about (DEC-620).
   const threshold = tomb.view === "threshold";
   const cards = threshold ? tomb.corridors.filter((corridor) => corridor.open) : tomb.corridors;
+  const back = threshold
+    ? null
+    : (view.actions.find(
+        (row) => row.actionId === TOMB_ACTION_ID && row.promptId.endsWith("--back"),
+      )?.promptId ?? null);
   return (
     <section
       {...screenMark(TOMB_PICKER_SCREEN, tomb.view, meta)}
@@ -256,6 +261,13 @@ export function TombPicker({
           </div>
         );
       })}
+      {/* @bt-visual-ignore: Back shows only at a non-guardian dead end; the same look otherwise */}
+      {back ? (
+        <div className="bt-tomb-leave" data-tomb-back="">
+          {press(back, TOMB_COPY.back, "back", true)}
+          <p className="bt-fight-note">{TOMB_COPY.backNote}</p>
+        </div>
+      ) : null}
       {/* @bt-visual-ignore: Leave shows once a room can be left; the same look otherwise */}
       {tomb.leave ? (
         <div className="bt-tomb-leave">

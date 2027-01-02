@@ -337,3 +337,59 @@ describe("the skull The Sunken Grain Cache takes off a building (#1477)", () => 
     expect(presses).toEqual(["skull-yes", "skull-no"]);
   });
 });
+
+describe("#1434: dead-end backtrack on the iPad and discovery on the TV", () => {
+  const deadEnd = (discovery: string | null = null) =>
+    tomb({
+      discovery,
+      corridors: (["left", "ahead", "right"] as const).map((direction) => ({
+        direction,
+        open: false,
+        listened: false,
+        heard: null,
+        listen: null,
+        bold: null,
+        guard: null,
+      })),
+      leave: "tomb--g1--4--leave",
+    });
+
+  it("shows Back to the last fork alongside Leave on the iPad when offered", () => {
+    const actions = [
+      { promptId: "tomb--g1--4--back", actionId: "tomb", open: true },
+      { promptId: "tomb--g1--4--leave", actionId: "tomb", open: true },
+    ];
+    const markup = renderToStaticMarkup(
+      createElement(TombPicker, {
+        view: { ...view, actions } as unknown as DeviceView,
+        tomb: deadEnd(),
+        live: true,
+        onAct: () => undefined,
+      }),
+    );
+    expect(markup).toContain('data-tomb-press="back"');
+    expect(markup).toContain(`>${TOMB_COPY.back}</button>`);
+    expect(markup).toContain(TOMB_COPY.backNote);
+    expect(markup).toContain('data-tomb-press="leave"');
+  });
+
+  it("omits Back on the iPad when not offered", () => {
+    const actions = [{ promptId: "tomb--g1--4--leave", actionId: "tomb", open: true }];
+    const markup = renderToStaticMarkup(
+      createElement(TombPicker, {
+        view: { ...view, actions } as unknown as DeviceView,
+        tomb: deadEnd(),
+        live: true,
+        onAct: () => undefined,
+      }),
+    );
+    expect(markup).not.toContain('data-tomb-press="back"');
+    expect(markup).toContain('data-tomb-press="leave"');
+  });
+
+  it("shows the dead-end corridor line and optional discovery caption on the TV", () => {
+    const markup = board(deadEnd("An iron key lies shattered in the dust."));
+    expect(markup).toContain("A cold corridor. No door leads on.");
+    expect(markup).toContain('data-tomb-line="discovery">An iron key lies shattered in the dust.');
+  });
+});

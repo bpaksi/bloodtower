@@ -1140,3 +1140,116 @@ describe("C4/06 EV-18 and EV-21 Continue", () => {
     expect(openPresses(restored)).toEqual(openPresses(straight));
   });
 });
+
+describe("#1434: backtracking from a non-guardian dead end to the last fork", () => {
+  it("does not offer Back at the entrance, a fork, a hallway, the threshold, or the Exit", () => {
+    let state = visit();
+    expect(offered(state, "--back")).toBe(false);
+    // Room 3 is a fork (ahead -> 4, left -> 5 guardian, right -> exit).
+    state = press(state, "--bold--right");
+    expect(offered(state, "--back")).toBe(false);
+    // Threshold at guardian's door: no Back.
+    const threshold = press(state, "--bold--left");
+    expect(tomb(threshold)?.step.kind).toBe("threshold");
+    expect(offered(threshold, "--back")).toBe(false);
+    // Exit: Leave only, no Back.
+    const atExit = press(press(visit(), "--bold--right"), "--bold--right");
+    expect(tomb(atExit)?.at).toBe("exit");
+    expect(offered(atExit, "--back")).toBe(false);
+    expect(offered(atExit, "--leave")).toBe(true);
+  });
+
+  it("backtracks from a dead end to the last fork (not the entrance) and keeps progress", () => {
+    let state = visit();
+    // 0 -> 3 (fork) -> listen left (guardian) -> 4 (battle) -> win -> 8 (battle dead end) -> win.
+    state = press(state, "--bold--right");
+    state = press(state, "--listen--left");
+    state = fight(press(nextBattle(state, 1), "--bold--ahead"));
+    expect(tomb(state)?.at).toBe(4);
+    expect(offered(state, "--back")).toBe(false);
+    state = fight(press(nextBattle(state, 1), "--bold--ahead"));
+    expect(tomb(state)?.at).toBe(8);
+    expect(offered(state, "--back")).toBe(true);
+    expect(offered(state, "--leave")).toBe(true);
+
+    // Backtrack returns to fork 3 (not entrance 0), keeping found/cleared/listened/guardian.
+    const before = {
+      found: [...record(state).found],
+      cleared: [...record(state).cleared],
+      listened: [...(tomb(state)?.listened ?? [])],
+    };
+    state = press(state, "--back");
+    expect(tomb(state)?.at).toBe(3);
+    expect(tomb(state)?.outcome).toBeNull();
+    expect(record(state).found).toEqual(before.found);
+    expect(record(state).cleared).toEqual(before.cleared);
+    expect(tomb(state)?.listened).toEqual(before.listened);
+    expect(offered(state, "--back")).toBe(false);
+    // The listened guardian door still has Bold disabled.
+    expect(offered(state, "--bold--left")).toBe(false);
+    expect(offered(state, "--guard--left")).toBe(true);
+    expect(parses(state).rooms.find((r) => r.current)?.number).toBe(2);
+  });
+
+  it("shows a dead-end discovery caption, sets its flag once, and keeps trap/battle math unchanged", () => {
+    const custom = handTomb();
+    custom.discoveries = {
+      "6": { caption: "A cracked lantern lies beneath the dust.", flag: "tomb.dead-end-clue" },
+    };
+    let state = visit(build({ tomb: custom }));
+    // 0 -> 1 (Pit trap, bold -> 4 HP loss) -> 6 (nothing dead end with discovery).
+    state = press(state, "--bold--left");
+    state = endWait(press(state, "--victim--hero-a"));
+    expect(hp(state, "hero-a")).toBe(6);
+    state = press(state, "--bold--ahead");
+    expect(tomb(state)?.at).toBe(6);
+    expect(parses(state).discovery).toBe("A cracked lantern lies beneath the dust.");
+    expect(quests(state).flags).toContain("tomb.dead-end-clue");
+    expect(offered(state, "--back")).toBe(true);
+    expect(offered(state, "--leave")).toBe(true);
+    expect(labels(state)).toContain("Back to the last fork");
+
+    // Save/restore while at the dead end still offers Back and Leave.
+    const restored = saveAndRestore(state);
+    expect(offered(restored, "--back")).toBe(true);
+    expect(offered(restored, "--leave")).toBe(true);
+
+    // Backtrack returns to entrance 0 (only fork above 1 -> 6) and keeps the discovery flag.
+    state = press(restored, "--back");
+    expect(tomb(state)?.at).toBe(0);
+    expect(parses(state).discovery).toBeNull();
+    expect(quests(state).flags).toEqual(["tomb.dead-end-clue"]);
+  });
+
+  it("walks past an exhausted inner fork to an earlier fork with an open branch", () => {
+    const custom: TombRecord = {
+      layout: {
+        rooms: [
+          room(0, "nothing", { left: 1, right: 2 }),
+          room(1, "nothing", { left: 3, right: 4 }),
+          room(2, "guardian"),
+          room(3, "nothing"),
+          room(4, "nothing"),
+        ],
+        exit: { x: 3, y: 3 },
+      },
+      level: 1,
+      found: [0],
+      cleared: [0],
+      standing: {},
+      exitFound: false,
+    };
+    let state = visit(build({ tomb: custom }));
+    // 0 -> 1 -> 3 (dead end): fork 1 still has unfound room 4, so Back goes to 1.
+    state = press(press(state, "--bold--left"), "--bold--left");
+    expect(tomb(state)?.at).toBe(3);
+    state = press(state, "--back");
+    expect(tomb(state)?.at).toBe(1);
+    // 1 -> 4 (dead end): fork 1 now has both 3 and 4 cleared, so Back walks up to 0.
+    state = press(state, "--bold--right");
+    expect(tomb(state)?.at).toBe(4);
+    state = press(state, "--back");
+    expect(tomb(state)?.at).toBe(0);
+    expect(offered(state, "--bold--right")).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOMB_TUNING as TUNING } from "./fixtures.ts";
-import { buildTomb, shortestDepth, type TombLayout } from "./layout.ts";
+import { buildTomb, lastFork, shortestDepth, type TombLayout } from "./layout.ts";
 
 const seeds = (count: number): string[] => Array.from({ length: count }, (_, i) => `seed-${i}`);
 
@@ -99,5 +99,80 @@ describe("buildTomb", () => {
       for (const room of tomb.rooms) if (room.trap) traps.add(room.trap);
     }
     expect([...traps].sort()).toEqual(["falling-rocks", "pit"]);
+  });
+});
+
+describe("lastFork (#1434)", () => {
+  const layout: TombLayout = {
+    rooms: [
+      {
+        id: 0,
+        x: 0,
+        y: 0,
+        doors: { left: 1, right: 2 },
+        kind: "nothing",
+        trap: null,
+        hint: "nothing",
+      },
+      { id: 1, x: 1, y: 0, doors: { ahead: 3 }, kind: "nothing", trap: null, hint: "nothing" },
+      {
+        id: 2,
+        x: 0,
+        y: 1,
+        doors: { left: 4, right: 5 },
+        kind: "nothing",
+        trap: null,
+        hint: "nothing",
+      },
+      { id: 3, x: 2, y: 0, doors: {}, kind: "guardian", trap: null, hint: "battle" },
+      { id: 4, x: 1, y: 1, doors: { ahead: 6 }, kind: "trap", trap: "pit", hint: "trap" },
+      { id: 5, x: 0, y: 2, doors: {}, kind: "nothing", trap: null, hint: "nothing" },
+      { id: 6, x: 2, y: 1, doors: {}, kind: "nothing", trap: null, hint: "nothing" },
+    ],
+    exit: { x: 3, y: 3 },
+  };
+
+  it("returns null for rooms with doors and for the guardian room", () => {
+    const state = { found: [0, 1, 2, 3, 4], cleared: [0, 1, 2], exitFound: false };
+    expect(lastFork(layout, 0, state)).toBeNull();
+    expect(lastFork(layout, 1, state)).toBeNull();
+    expect(lastFork(layout, 2, state)).toBeNull();
+    expect(lastFork(layout, 4, state)).toBeNull();
+    expect(lastFork(layout, 3, state)).toBeNull();
+  });
+
+  it("returns the nearest fork above a dead end, not the entrance", () => {
+    const state = { found: [0, 2, 4, 6], cleared: [0, 2, 4, 6], exitFound: false };
+    expect(lastFork(layout, 6, state)).toBe(2);
+  });
+
+  it("skips a fork whose other branches are exhausted and walks up to an open fork", () => {
+    const state = { found: [0, 2, 4, 5, 6], cleared: [0, 2, 4, 5, 6], exitFound: false };
+    expect(lastFork(layout, 5, state)).toBe(0);
+    expect(lastFork(layout, 6, state)).toBe(0);
+  });
+
+  it("stops at a fork whose other branch still has an uncleared room", () => {
+    const state = { found: [0, 2, 4, 5, 6], cleared: [0, 2, 5, 6], exitFound: false };
+    expect(lastFork(layout, 5, state)).toBe(2);
+  });
+
+  it("finds a fork for every non-guardian dead end across generated tombs", () => {
+    let deadEnds = 0;
+    for (const seed of seeds(100)) {
+      const tomb = buildTomb({ seed, tuning: TUNING });
+      for (const room of tomb.rooms) {
+        if (room.kind === "guardian" || Object.keys(room.doors).length > 0) continue;
+        deadEnds += 1;
+        const fork = lastFork(tomb, room.id, {
+          found: [0, room.id],
+          cleared: [0, room.id],
+          exitFound: false,
+        });
+        expect(fork).not.toBeNull();
+        expect(fork).not.toBe(room.id);
+      }
+    }
+    expect(deadEnds).toBeGreaterThan(0);
   });
 });
