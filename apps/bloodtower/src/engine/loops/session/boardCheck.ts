@@ -29,8 +29,11 @@ const QUEST_NAMES: Record<string, string> = {
   "last-stand": "The Last Stand",
 };
 
-export const questName = (play: PlayState, id: string): string =>
-  tryQuests(play)?.questNames?.[id] ?? QUEST_NAMES[id] ?? id;
+export const questName = (play: PlayState, id: string): string => {
+  const names = tryQuests(play)?.questNames;
+  const own = names && Object.hasOwn(names, id) ? names[id] : undefined;
+  return own ?? QUEST_NAMES[id] ?? id;
+};
 
 /** The groups now inside the Tower: a group there stands on no space of the Board. */
 const groupsInTower = (state: ShellState): Set<string> =>

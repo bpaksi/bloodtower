@@ -21,7 +21,7 @@ import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, peekClock, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
-import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
+import { ensureQuests, fitName, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { TOWER_LEVELS } from "../tower/deal.ts";
@@ -1304,7 +1304,8 @@ const pickLabelOf = (
   const action = battle.picks[hero.id];
   if (!action) return null;
   if (action.kind === "spell") return SPELL_LABEL[action.spell];
-  if (action.kind === "spend") return itemNameIn(itemNames, action.item);
+  // `pickLabel` holds 60 characters, fewer than an item's name may have.
+  if (action.kind === "spend") return fitName(itemNameIn(itemNames, action.item), 60);
   return PICK_LABEL[action.kind] ?? action.kind;
 };
 

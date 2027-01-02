@@ -333,9 +333,19 @@ const itemFromQuest = (
   return ids.find((id) => !sold.includes(id)) ?? (soldMayBePrize ? ids[0] : null) ?? null;
 };
 
-/** A view's name fields hold 80 characters; a longer label is cut so the frame can still be sent. */
-const viewName = (label: string): string =>
-  label.length <= 80 ? label : `${[...label].slice(0, 39).join("")}…`;
+/** Cuts a label to a view field's length, on a whole character, so the frame can still be sent. */
+export const fitName = (label: string, max: number): string => {
+  if (label.length <= max) return label;
+  let cut = "";
+  for (const char of label) {
+    if (cut.length + char.length >= max) break;
+    cut += char;
+  }
+  return `${cut}…`;
+};
+
+/** A view's name fields hold 80 characters. */
+const viewName = (label: string): string => fitName(label, 80);
 
 /** The pack's name for an item in this game, else the table's; never the raw id. */
 export const playItemName = (play: PlayState, id: string): string =>

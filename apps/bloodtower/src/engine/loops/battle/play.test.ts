@@ -12,6 +12,7 @@ import { type PlayState, TEST_SEAT_TOGETHER } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, setHeroSheet } from "../day/clock.ts";
 import { openDayWait } from "../day/wait.ts";
 import { endMoves, strikeIfAsked } from "../event/fightKit.ts";
+import { configureQuestsFromPack } from "../quest/store.ts";
 import { enterWithoutEvents } from "../session/enterKit.ts";
 import type { ShellEvent } from "../session/events.ts";
 import { endStats } from "../session/hub.ts";
@@ -1469,6 +1470,40 @@ describe("#1399 battle engine & protocol enrichment (place, live odds, beat attr
     expect(view.table?.battle?.battleId).toBe("hero-a-day-1");
     expect(view.table?.battle?.place).toBe("The Tundra");
     expect(view.table?.battle?.odds).toBe("Good");
+  });
+});
+
+describe("#1481 a spent item's long pack name fits the pick label", () => {
+  it.each([
+    ["61 characters", "x".repeat(61)],
+    ["120 characters", "x".repeat(120)],
+    ["surrogate pairs", "🗡".repeat(60)],
+  ])("still projects the battle with a name of %s", (_, label) => {
+    let state = toBattle("~test-battle:level=3+rolls=l");
+    if (!state.play) throw new Error("No play.");
+    configureQuestsFromPack(state.play, { chapters: [], items: [{ id: "long-map", label }] }, 1);
+    const frame = state.loops.stack.find((row) => row.loopId === "battle");
+    const hero = (frame as { local: BattleLocal } | undefined)?.local.battle.heroes.find(
+      (h) => h.id === "hero-b",
+    );
+    if (!hero) throw new Error("Missing hero-b.");
+    hero.spendable = [{ id: "long-map", wild: 5 }];
+    state = step(state, press(offer(state, "--fight").promptId, "battle", holderOf(state)));
+    state = step(
+      state,
+      press(
+        offer(state, "hero-b--r1--spend-long-map").promptId,
+        "battle",
+        state.holdings["hero-b"],
+      ),
+    );
+
+    const pickLabel = battleOf(state)?.heroes.find((h) => h.heroId === "hero-b")?.pickLabel ?? "";
+    expect(pickLabel.length).toBeLessThanOrEqual(60);
+    // No half of a surrogate pair left behind by the cut.
+    expect(pickLabel).not.toMatch(/\p{Surrogate}/u);
+    expect(pickLabel.endsWith("…")).toBe(true);
+    expect(label.startsWith(pickLabel.slice(0, -1))).toBe(true);
   });
 });
 

@@ -188,8 +188,11 @@ export const fallenPick = (
   };
 };
 
-const questName = (play: PlayState, id: string): string =>
-  tryQuests(play)?.questNames?.[id] ?? QUEST_TOKEN_NAMES[id] ?? id;
+const questName = (play: PlayState, id: string): string => {
+  const names = tryQuests(play)?.questNames;
+  const own = names && Object.hasOwn(names, id) ? names[id] : undefined;
+  return own ?? QUEST_TOKEN_NAMES[id] ?? id;
+};
 
 /** The chapter beat on screen now, or null on the days (or with no chapter plan). */
 export const buildChapterBeat = (
