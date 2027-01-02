@@ -142,6 +142,45 @@ describe("a Test press in TV levels", () => {
     expect(await refused.test("music")).toEqual({ ok: false, code: "BT-PREVIEW-BLOCKED" });
   });
 
+  it("brings the beds back when the sample that replaces a playing one fails", async () => {
+    for (const [fault, code] of [
+      [{ fetchOk: false }, "BT-PREVIEW-LOAD"],
+      [{ resumeOk: false }, "BT-PREVIEW-BLOCKED"],
+    ] as const) {
+      const options: { fetchOk?: boolean; resumeOk?: boolean } = {};
+      const { gains } = browser(options);
+      const audio = await started();
+      const turnedDown = () => gains.filter((node) => node.gain.target === 0);
+      await audio.test("ambient");
+      expect(turnedDown()).toHaveLength(2);
+      // Another channel's file, so the host is asked again.
+      Object.assign(options, fault);
+      expect(await audio.test("music")).toEqual({ ok: false, code });
+      expect(turnedDown()).toHaveLength(0);
+    }
+  });
+
+  it("plays nothing when the sound is muted or the level set to 0% while the sample loads", async () => {
+    // The third column counts the gains sent to 0: the mute itself sends the master there.
+    for (const [change, code, silenced] of [
+      [(audio: BoardAudio) => audio.setMuted(true), "BT-PREVIEW-MUTED", 1],
+      [
+        (audio: BoardAudio) => audio.setLevels({ ...DEFAULT_LEVELS, music: 0 }),
+        "BT-PREVIEW-ZERO",
+        0,
+      ],
+    ] as const) {
+      const { sources, gains } = browser();
+      const audio = await started();
+      const before = sources.length;
+      const pending = audio.test("music");
+      change(audio);
+      expect(await pending).toEqual({ ok: false, code });
+      expect(sources).toHaveLength(before);
+      expect(gains.filter((node) => node.gain.target === 0)).toHaveLength(silenced);
+    }
+  });
+
   it("has no sample before a browser can make sound", async () => {
     browser();
     const audio = new BoardAudio(DEFAULT_LEVELS, "http://host");

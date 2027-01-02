@@ -343,6 +343,49 @@ describe("#1516 the chapter card lets its voice finish", () => {
   });
 });
 
+describe("#1516 a chapter beat that is a voiced timeline", () => {
+  let packs: Awaited<ReturnType<typeof compileEditedFixture>>;
+  beforeAll(async () => {
+    packs = await compileEditedFixture(({ test }) => {
+      const assets = test.assets as Record<string, unknown>;
+      assets["seq.chapter-1"] = {
+        type: "timeline",
+        durationMs: 15_000,
+        clips: [
+          {
+            id: "l1",
+            track: "dialogue",
+            voice: "chapter-card.01~vo-01",
+            startMs: 0,
+            durationMs: 6_000,
+          },
+        ],
+      };
+    });
+  });
+  afterAll(() => packs.remove());
+
+  it("ends the card on the TV's word, before the host's clock reaches the beat's end", async () => {
+    const game = await realGame(SEED, { catalog: loadStoryCatalog(packs.packsDir) });
+    const tell = async (moment: "started" | "ended") => {
+      const stage = game.session.projectBoard({
+        code: "000000",
+        url: "http://x",
+        reachable: true,
+      }).stage;
+      expect(stage?.beat).toBe("chapter.start");
+      game.session.stageMoment(moment, stage?.seq ?? -1);
+      await game.session.whenIdle();
+    };
+    await tell("started");
+    await game.tick(8_000);
+    expect(beat(game)?.stage).toBe("card");
+    // The host's own clock has not moved, so only the TV says that the take is over.
+    await tell("ended");
+    expect(beat(game)).toBeNull();
+  });
+});
+
 describe("C3/15 the chapter card at the start", () => {
   it("EV-01, EV-06, EV-08, EV-09, EV-11: the card shows with CUE-004, no Next, and moves on after 4 s", async () => {
     const game = await realGame(SEED);

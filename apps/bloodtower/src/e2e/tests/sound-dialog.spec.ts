@@ -58,8 +58,15 @@ test(
       });
 
       await test.step("Restore defaults puts the mix back, and a reload keeps it", async () => {
+        // All three channels off their defaults, so restoring one alone would show.
+        await dialog.locator("#bt-sound-ambient").fill("15");
+        await dialog.locator("#bt-sound-voice").fill("25");
+        await expect(dialog.locator("#bt-sound-ambient")).toHaveValue("15");
+        await expect(dialog.locator("#bt-sound-voice")).toHaveValue("25");
         await dialog.getByRole("button", { name: "Restore defaults" }).click();
         await expect(dialog.locator("#bt-sound-music")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-ambient")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-voice")).toHaveValue("80");
         await board.reload({ waitUntil: "domcontentloaded" });
         await board.locator('[data-action="sound"]').click();
         await expect(dialog.locator("#bt-sound-music")).toHaveValue("70");

@@ -10,6 +10,18 @@ const assets = {
   silent: { type: "chain", steps: [{ ref: "bd.a" }] },
   loop: { type: "chain", steps: [{ ref: "loop" }] },
   either: { type: "pool", refs: ["silent", "voiced"] },
+  "cap.a": { type: "atomic", kind: "caption", text: "The roads are closed." },
+  speaker: { type: "composite", layers: { speaker: "bd.a", caption: "cap.a" } },
+  captioned: {
+    type: "timeline",
+    durationMs: 4_000,
+    clips: [{ id: "l1", track: "dialogue", startMs: 0, durationMs: 2_000, caption: "cap.a" }],
+  },
+  spoken: {
+    type: "timeline",
+    durationMs: 4_000,
+    clips: [{ id: "l1", track: "dialogue", startMs: 0, durationMs: 2_000, voice: "vo.a" }],
+  },
 } as unknown as RuntimePack["assets"];
 
 describe("the chapter card's voice (#1516)", () => {
@@ -20,6 +32,18 @@ describe("the chapter card's voice (#1516)", () => {
     expect(playsVoice(assets, "loop")).toBe(false);
     expect(playsVoice(assets, "gone")).toBe(false);
     expect(playsVoice(assets, null)).toBe(false);
+  });
+
+  it("is silent for a caption or a speaker alone, and heard in a timeline's line", () => {
+    expect(playsVoice(assets, "captioned")).toBe(false);
+    expect(playsVoice(assets, "speaker")).toBe(false);
+    expect(playsVoice(assets, "spoken")).toBe(true);
+  });
+
+  it("speaks for a pool only by the variant the host drew", () => {
+    expect(playsVoice(assets, "either", { either: "voiced" })).toBe(true);
+    expect(playsVoice(assets, "either", { either: "silent" })).toBe(false);
+    expect(playsVoice(assets, "either", {})).toBe(false);
   });
 
   it("holds only the card, on a voiced chapter beat the TV began and has not ended", () => {
