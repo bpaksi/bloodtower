@@ -25,6 +25,19 @@ export type PreviewCode =
   | "BT-PREVIEW-LOAD"
   | "BT-PREVIEW-FAILED";
 
+/** Presses that stay silent because the table set it so; the rest are faults. */
+const EXPECTED: readonly PreviewCode[] = ["BT-PREVIEW-HOST", "BT-PREVIEW-MUTED", "BT-PREVIEW-ZERO"];
+
+/** The host log line for a refused press, under the code the dialog shows (decision 0003). */
+export const previewLog = (
+  channel: Channel,
+  code: PreviewCode,
+): { level: "debug" | "error"; code: string; message: string } => ({
+  level: EXPECTED.includes(code) ? "debug" : "error",
+  code: code.toLowerCase(),
+  message: previewRefused(channel, code).text,
+});
+
 const REASONS: Record<PreviewCode, string> = {
   "BT-PREVIEW-HOST":
     "Only the TV's Mac plays it. This browser has touch or no mouse; turn off device emulation.",

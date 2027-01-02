@@ -4,7 +4,13 @@ import { StagePlayer } from "@dark-tower/stage-player";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Channel } from "../../lib/audio/levels.ts";
 import { macPointer } from "../../lib/audio/macPointer.ts";
-import { type PreviewStatus, previewPlaying, previewRefused } from "../../lib/audio/preview.ts";
+import {
+  type PreviewCode,
+  type PreviewStatus,
+  previewLog,
+  previewPlaying,
+  previewRefused,
+} from "../../lib/audio/preview.ts";
 import { useOpenBoard, useStoryAudio } from "../../lib/audio/storyAudio.tsx";
 import { reportPageLog } from "../../lib/pageLog.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
@@ -172,6 +178,11 @@ export function TitleScreen() {
   const [soundOpen, setSoundOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewStatus | null>(null);
   const previewPress = useRef(0);
+  /** Drops the Test line, and whatever a press still on its way would say. */
+  const clearPreview = () => {
+    previewPress.current += 1;
+    setPreview(null);
+  };
   const [activeIntro, setActiveIntro] = useState<ActiveIntro | null>(null);
   const [introKey, setIntroKey] = useState(0);
   const introOpen = activeIntro !== null;
@@ -301,7 +312,7 @@ export function TitleScreen() {
 
   const openSound = () => {
     audio.reload();
-    setPreview(null);
+    clearPreview();
     setSoundOpen(true);
     unlockMac();
   };
@@ -359,7 +370,7 @@ export function TitleScreen() {
   };
 
   const onLevelChange = (channel: Channel, level: number) => {
-    setPreview(null);
+    clearPreview();
     audio.setLevel(channel, level);
   };
 
@@ -370,8 +381,12 @@ export function TitleScreen() {
     const say = (next: PreviewStatus | null) => {
       if (press === previewPress.current) setPreview(next);
     };
+    const refuse = (code: PreviewCode) => {
+      void reportPageLog({ ...previewLog(channel, code), source: "board", screen: "title" });
+      say(previewRefused(channel, code));
+    };
     if (!macPointer()) {
-      say(previewRefused(channel, "BT-PREVIEW-HOST"));
+      refuse("BT-PREVIEW-HOST");
       return;
     }
     unlockMac();
@@ -379,7 +394,7 @@ export function TitleScreen() {
       .test(channel)
       .then(async (result) => {
         if (!result.ok) {
-          say(previewRefused(channel, result.code));
+          refuse(result.code);
           return;
         }
         say(previewPlaying(channel, audio.levels[channel]));
@@ -396,7 +411,7 @@ export function TitleScreen() {
           source: "board",
           screen: "title",
         });
-        say(previewRefused(channel, "BT-PREVIEW-FAILED"));
+        refuse("BT-PREVIEW-FAILED");
       });
   };
 
@@ -636,7 +651,7 @@ export function TitleScreen() {
           preview={preview}
           onTest={testLevel}
           onRestoreDefaults={() => {
-            setPreview(null);
+            clearPreview();
             audio.restoreLevels();
           }}
           onContinue={() => setSoundOpen(false)}

@@ -363,7 +363,8 @@ export const createStageTower = (options: StageTowerOptions) => {
         ref: at?.ref ?? timeline,
         elapsedMs,
         ms: at?.ms ?? null,
-        ended: at?.ended ?? ended,
+        // The TV's word stands: its take can end before the host's clock reaches the end.
+        ended: ended || (at?.ended ?? false),
         onTv,
       };
     },

@@ -282,8 +282,12 @@ export class BoardAudio {
     if (levelToGain(this.levels[channel]) === 0) return { ok: false, code: "BT-PREVIEW-ZERO" };
     this.previews += 1;
     const press = this.previews;
-    this.preview?.stop();
-    this.preview = null;
+    if (this.preview) {
+      this.preview.stop();
+      this.preview = null;
+      // Its `onended` no longer counts, so the loops come back here; a new sample turns them down.
+      this.loopsAt(1);
+    }
     const { file, seconds } = TEST_CLIPS[channel];
     try {
       await context.resume();
@@ -300,6 +304,9 @@ export class BoardAudio {
     }
     // A later press has taken over, and it says how it went.
     if (press !== this.previews) return { ok: true, ended: Promise.resolve() };
+    // The switch or the slider can move while the file loads.
+    if (this.muted) return { ok: false, code: "BT-PREVIEW-MUTED" };
+    if (levelToGain(this.levels[channel]) === 0) return { ok: false, code: "BT-PREVIEW-ZERO" };
     try {
       const source = context.createBufferSource();
       source.buffer = buffer;

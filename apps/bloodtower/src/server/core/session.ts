@@ -352,7 +352,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         if (!stageKeeps(on, next)) {
           on = next;
           stageBeat = view;
-          stageVoiced = playsVoice(manifest.assets, view.ref);
+          stageVoiced = playsVoice(manifest.assets, view.ref, view.picks.assets);
           onStage = {
             seq: view.seq,
             beat: effect.beat,
@@ -1909,6 +1909,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       waitCancel?.();
       waitCancel = undefined;
       waitTimerFor = null;
+      heldCardEnd = null;
       silenceCancel?.();
       silenceCancel = undefined;
       silenceFor = null;
