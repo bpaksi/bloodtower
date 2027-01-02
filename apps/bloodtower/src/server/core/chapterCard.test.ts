@@ -115,6 +115,7 @@ const realGame = async (
     boots += 1;
     const clock = manualClock();
     const session = createCoreSession({
+      previewHoldMs: 0,
       sessionId: `session-${boots}`,
       seed,
       allowTestSeed: true,

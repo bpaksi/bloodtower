@@ -334,7 +334,7 @@ describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
     expect(calMarkup).not.toContain('data-tower-step="calibrate-pending"');
   });
 
-  it("#1094 names Tower volume scope, shows unavailable when unknown, and renames Try another", () => {
+  it("#1094 names Tower volume scope, shows unavailable when unknown, and lets players select another level directly", () => {
     const volView = deviceViewPayloadSchema.parse({
       deviceId: "device-1",
       screen: "pick-story",
@@ -356,9 +356,9 @@ describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
     });
     const markup = html(volView);
     expect(markup).toContain('data-volume-scope="tower"');
-    expect(markup).toContain("physical Tower’s speaker (not TV levels)");
-    expect(markup).toContain("Current Tower volume: unavailable");
-    expect(markup).toContain("Play another level");
+    expect(markup).toContain("Tower speaker reading unavailable. TV levels are separate.");
+    expect(markup).toContain("Recommended default is Quiet. No level kept yet.");
+    expect(markup).not.toContain("Play another level");
     expect(markup).not.toContain("Try another");
   });
 

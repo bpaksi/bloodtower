@@ -198,7 +198,7 @@ import { isChoosing } from "./screens.ts";
 import { BOARD_LIST_ROWS, buildSetupList, listed } from "./setupList.ts";
 import { buildSkullCountView, stopNeedsCounts } from "./skullCount.ts";
 import { parseSkullPress, SKULL_PRESS_LABEL, skullCue } from "./skullDrops.ts";
-import { soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
+import { DEFAULT_TOWER_VOLUME, soundActions, soundStepOnBoard, VOLUME_LINE } from "./sound.ts";
 import type { HintHold, ShellState, TonightGame } from "./state.ts";
 import { openingOf } from "./storyPlay.ts";
 import { towerReady } from "./tower.ts";
@@ -1832,7 +1832,8 @@ const gearSnapshot = (state: ShellState): GearView => {
     panel: state.gearPanel,
     owner: state.gearOwner,
     picked: state.gearPicked,
-    volume: state.towerVolume,
+    volume: state.keptVolume ?? DEFAULT_TOWER_VOLUME,
+    ...(state.keptVolume !== null ? { keptVolume: state.keptVolume } : {}),
     pieceChecks: state.gearPieceChecks,
     opens: state.gearOpens,
     card: state.gearCard,

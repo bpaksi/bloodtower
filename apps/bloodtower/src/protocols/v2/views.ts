@@ -1749,6 +1749,9 @@ const uniqueIds = (ids: string[], ctx: z.RefinementCtx, label: string) => {
 /** How long the TV shows its picture after it should: the Tower waits that much too (#1325). */
 export const TV_DELAY_STEPS = [0, 100, 200, 300, 400, 500] as const;
 
+// VOLUME_DESCRIPTIONS in ultimatedarktower 7.1.2. Tier 3 (mute) is not a preview.
+export const VOLUME_NAMES = ["Loud", "Medium", "Quiet"] as const;
+
 /** Gear panels the iPad can open. The Story board only displays them. */
 export const GEAR_PANELS = [
   "current-party",
@@ -1913,7 +1916,12 @@ export const gearViewSchema = z.strictObject({
   panel: gearPanelSchema.nullable(),
   owner: z.string().min(1).max(64).nullable(),
   picked: z.string().min(1).max(80).nullable(),
+  /** Effective cue tier. Only keptVolume represents an explicit choice. */
   volume: z.number().int().min(0).max(2),
+  keptVolume: z.number().int().min(0).max(2).optional(),
+  previewVolume: z.number().int().min(0).max(2).optional(),
+  volumeBusy: z.boolean().optional(),
+  volumeFailed: z.boolean().optional(),
   /** Present only while the TV delay panel is open. */
   tvDelayMs: z.number().int().min(0).max(500).optional(),
   pieceChecks: z.number().int().min(0).max(9999),

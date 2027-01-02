@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type * as TowerRuntime from "@dark-tower/tower/runtime";
-import { UltimateDarkTower } from "ultimatedarktower";
+import { mapSideToCorner, UltimateDarkTower } from "ultimatedarktower";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sideLights } from "../../engine/loops/session/facing.ts";
 import { createHostLogger, type LogEntry } from "../log/hostLog.ts";
@@ -212,12 +212,24 @@ describe("tower host command outcomes", () => {
     expect(tower.snapshot().calibrated).not.toEqual({ state: "known", calibrated: true });
   });
 
-  it("calibrates, and takes the light that shows one side (#1184)", async () => {
+  it("frames only the north face at all 24 SDK addresses, then clears every light", async () => {
     await connect();
     expect(await run("tower.calibrate")).toBe("ok");
-    expect(await run("lighting.set", sideLights("on"))).toBe("ok");
-    expect(await run("lighting.set", sideLights("breathe"))).toBe("ok");
-    expect(await run("lighting.set", sideLights("off"))).toBe("ok");
+    for (const style of ["on", "breathe", "off"] as const) {
+      expect(await run("lighting.set", sideLights(style))).toBe("ok");
+      const lights = tower.lights();
+      expect(lights?.size).toBe(24);
+      for (const side of ["north", "east", "south", "west"] as const) {
+        for (const level of ["top", "middle", "bottom"]) {
+          expect(lights?.get(`doorway/${level}/${side}`)).toBe(side === "north" ? style : "off");
+        }
+        const corner = mapSideToCorner(side);
+        const edge = corner === "northeast" || corner === "northwest" ? style : "off";
+        expect(lights?.get(`ledge/${corner}`)).toBe(edge);
+        for (const level of ["top", "bottom"])
+          expect(lights?.get(`base/${level}/${side}`)).toBe(edge);
+      }
+    }
     expect(lines.filter((line) => line.level === "error")).toEqual([]);
     expect(seams.submits.map((row) => row.capabilityId)).toEqual([
       "lighting.set",
@@ -328,5 +340,54 @@ describe("tower host command outcomes", () => {
 
     expect(results).toEqual(["ok", "failed", "ok"]);
     expect(new Set(seams.submits.map((request) => request.commandId)).size).toBe(3);
+  });
+});
+
+describe("one pressed sound on the controlled adapter", () => {
+  it.each([
+    ["pass", "ok"],
+    ["throw", "failed"],
+    ["drop", "unanswered"],
+    ["hang", "unanswered"],
+  ] as const)("a %s write yields %s without reporting a lost link", async (write, result) => {
+    await connect();
+    seams.write = write;
+    if (!tower.runSound) throw new Error("Missing sound port");
+    expect(await settled(tower.runSound(95, 2, () => true, log))).toBe(result);
+    expect(tower.snapshot().connection).toBe("connected");
+    expect(seams.submits.map((s) => s.capabilityId)).toEqual(["sound.play-stateful"]);
+    expect(logged().some((l) => l.code === "tower-lost")).toBe(false);
+    expect(
+      logged().some(
+        (l) =>
+          l.message.includes("Result #95@2") && l.message.includes("link=connected->connected"),
+      ),
+    ).toBe(true);
+  });
+
+  it("a disconnected adapter reports the loss independently of the failed opening sound", async () => {
+    await settled(tower.close());
+    tower = createBloodtowerTower({ mock: true, log });
+    await connect();
+    seams.write = "drop";
+    if (!tower.runSound) throw new Error("Missing sound port");
+    const result = tower.runSound(95, 1, () => true, log);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(
+      await tower.playClip(
+        "sound.play-stateful",
+        { soundIndex: 1, volume: 1 },
+        () => undefined,
+        log,
+      ),
+    ).toBe("not-ready");
+    expect(await tower.runCapability("lighting.all-off", {}, log)).toBe("failed");
+    seams.dropConnection?.();
+    expect(await settled(result)).toBe("failed");
+    expect(tower.snapshot().connection).not.toBe("connected");
+    expect(logged().map((l) => l.code)).toEqual(
+      expect.arrayContaining(["tower-lost", "tower-command-failed", "tower-clip-busy"]),
+    );
+    expect(seams.submits).toHaveLength(1);
   });
 });

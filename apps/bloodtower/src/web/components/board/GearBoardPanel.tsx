@@ -3,6 +3,7 @@
 import type { GearView } from "bloodtower-protocols";
 import { JoinQr } from "../../lib/qr.ts";
 import { ITEMS_TITLE, PartyItemsPanel } from "./PartyItemsPanel.tsx";
+import { TowerVolumeStatus } from "./SoundDialog.tsx";
 
 const TITLE: Record<string, string> = {
   "current-party": "Current party",
@@ -95,7 +96,11 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
   const title =
     gear.panel === "split" && gear.partySplit ? "Rejoin party" : (TITLE[gear.panel] ?? gear.panel);
   return (
-    <section data-panel={gear.panel} data-piece-checks={gear.pieceChecks} data-volume={gear.volume}>
+    <section
+      data-panel={gear.panel}
+      data-piece-checks={gear.pieceChecks}
+      data-volume={gear.keptVolume}
+    >
       <p>Game paused.</p>
       <h2>{title}</h2>
       {gear.panel === "tower" ? (
@@ -103,7 +108,9 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
           {gear.towerConnected ? "tower: in play" : "without the tower"}
         </p>
       ) : null}
-      {gear.picked ? <p data-picked={gear.picked}>{gear.picked}</p> : null}
+      {gear.picked && gear.panel !== "volume" ? (
+        <p data-picked={gear.picked}>{gear.picked}</p>
+      ) : null}
       {gear.panel === "current-party" ? (
         <ul data-party>
           {gear.party.map((hero) => (
@@ -140,15 +147,7 @@ export function GearBoardPanel({ gear }: { gear: GearView }) {
           stands. It costs no moves and nothing starts.
         </p>
       ) : null}
-      {gear.panel === "volume" ? (
-        <>
-          <p data-volume-scope="tower">
-            Sets the physical Tower’s speaker (not TV levels). Current Tower volume:{" "}
-            {gear.volume === undefined ? "unavailable" : `Volume ${gear.volume}`}.
-          </p>
-          <p>How loud should the tower be? Press one to hear it.</p>
-        </>
-      ) : null}
+      {gear.panel === "volume" ? <TowerVolumeStatus gear={gear} /> : null}
       {gear.panel === "tv-delay" ? (
         <>
           <p>Does the Tower come before the picture? Hold it back until they fit.</p>

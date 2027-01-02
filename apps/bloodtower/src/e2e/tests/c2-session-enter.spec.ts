@@ -434,7 +434,7 @@ test("the splash no longer offers Continue or the Tower", async ({ browser }, te
 });
 
 const VOLUME_LINE = "How loud should the tower be? Press one to hear it.";
-const VOLUME_ROWS = ["Volume 0", "Volume 1", "Volume 2", "Keep", "Play another level"];
+const VOLUME_ROWS = ["Loud", "Medium", "Quiet", "Keep"];
 
 /** Counts every audio start in a context, from before any page script runs (EV-05). */
 const countAudioStarts = (page: Page) =>
@@ -507,25 +507,30 @@ test("connect track: Pick story opens on the volume step on each iPad, no unlock
     await shot(board.page, "sound-board", testInfo);
     await shot(padA.page, "sound-ipad", testInfo);
 
-    // EV-17 / EV-03: Volume 1, Try another, Volume 2, Keep; two sounds on the tower, one per press.
+    // EV-17 / EV-03: Medium, Quiet, Keep; two sounds on the tower, one per press.
     await press(padA.page, "volume-1");
     await expect.poll(() => soundCommands(session.tower).length).toBe(1);
-    await expect(keep).toBeEnabled();
-    await press(padA.page, "volume-again");
     await expect(keep).toBeDisabled();
+    await expect(padB.page.getByRole("button", { name: "Loud" })).toBeDisabled();
+    await expect(board.page.getByText("Waiting for the Tower sample to finish.")).toBeVisible();
+    await expect(keep).toBeEnabled({ timeout: 10000 });
     await press(padA.page, "volume-2");
     await expect.poll(() => soundCommands(session.tower).length).toBe(2);
     expect(soundCommands(session.tower)).toEqual([
       { type: "sound", soundIndex: 58, volume: 1 },
       { type: "sound", soundIndex: 58, volume: 2 },
     ]);
-    await expect(keep).toBeEnabled();
+    await expect(keep).toBeEnabled({ timeout: 10000 });
     await press(padA.page, "volume-keep");
     await expect(
       padA.page.locator('button[data-prompt-id^="continue-pick-story-"]').first(),
     ).toBeVisible();
     await expect(board.page.getByText(VOLUME_LINE)).toHaveCount(0);
     expect(await bodyLabels(padB.page)).toEqual(VOLUME_ROWS);
+    await expect(padB.page.locator("[data-volume-state]")).toContainText("Kept level is Quiet");
+    await expect(
+      board.page.getByText("Choose a story or finish setting Tower volume on another iPad."),
+    ).toBeVisible();
 
     // The Game Start cue (sound #95, CUE-001), then the start-of-day cue (#1), at the kept volume, 2.
     await playToDayOne(padA.page);
@@ -561,7 +566,7 @@ test("Play without Tower: no volume step, no volume line, the story list at once
     for (const pad of [padA, padB]) {
       const stories = pad.page.locator('button[data-prompt-id^="continue-pick-story-"]').first();
       await expect(stories).toBeVisible();
-      for (const name of ["Volume 0", "Volume 1", "Volume 2", "Keep", "Play another level"]) {
+      for (const name of ["Loud", "Medium", "Quiet", "Keep"]) {
         await expect(pad.page.getByRole("button", { name, exact: true })).toHaveCount(0);
       }
       expect(await bodyText(pad.page)).not.toContain("Enable");
@@ -748,17 +753,14 @@ test("connect track: a volume plays Dungeon Complete on the tower only on its pr
     await expect
       .poll(() => soundCommands(tower))
       .toEqual([{ type: "sound", soundIndex: 58, volume: 0 }]);
-    await expect(keep).toBeEnabled();
+    await expect(keep).toBeEnabled({ timeout: 10000 });
     await holdsFor(3000, () => expect(soundCommands(tower)).toHaveLength(1));
 
-    // EV-09: Volume 1, Try another, Volume 2, Keep. Two more sounds, one per press.
-    await press(pad.page, "volume-again");
-    await expect(keep).toBeDisabled();
+    // EV-09: Medium, Quiet, Keep. Two more sounds, one per press.
     await press(pad.page, "volume-1");
-    await expect(keep).toBeEnabled();
-    await press(pad.page, "volume-again");
+    await expect(keep).toBeEnabled({ timeout: 10000 });
     await press(pad.page, "volume-2");
-    await expect(keep).toBeEnabled();
+    await expect(keep).toBeEnabled({ timeout: 10000 });
     expect(soundCommands(tower).map((row) => row.volume)).toEqual([0, 1, 2]);
     await press(pad.page, "volume-keep");
     await expect(

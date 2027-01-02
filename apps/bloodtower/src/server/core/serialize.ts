@@ -224,7 +224,9 @@ const readShellState = ({
   startTuning: startTuningOf(row),
   // Each iPad starts its volume step again after a restart; nothing plays on its own.
   sound: {},
-  keptVolume: null,
+  // Only an actual Keep is evidence of a preference. Old towerVolume also held a default.
+  keptVolume:
+    row.keptVolume === 0 || row.keptVolume === 1 || row.keptVolume === 2 ? row.keptVolume : null,
   towerVolume:
     row.towerVolume === 0 || row.towerVolume === 1 || row.towerVolume === 2 ? row.towerVolume : 1,
   // A checkpoint written before C2-11 has no drums field: reads as calibrated home (0, 0, 0).

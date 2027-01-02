@@ -784,6 +784,14 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     await pressAck("tower-facing-light", "tower-light-side");
     await pressAck("tower-facing-N", "tower-facing");
     await pressAck("volume-1", "volume-play");
+    // The press ack precedes playback. Keep opens after the shared preview hold.
+    await vi.waitFor(
+      () =>
+        expect(
+          offered(device).some((action) => action.promptId === "volume-keep" && action.open),
+        ).toBe(true),
+      { timeout: 7000 },
+    );
     await pressAck("volume-keep", "volume-keep");
     await pressAck("continue-pick-story-test", "continue");
     await pressAck("set-setting", "set", { settingId: "hints", optionId: "off" });
@@ -846,7 +854,7 @@ describe("CU17 seq and acked on deviceView (EV-01 to EV-05)", () => {
     if (!endTurn) throw new Error("No open end-turn after Menu Reconnect -> Calibrate.");
     await pressAck(endTurn.promptId, endTurn.actionId);
     expect(deviceViews(device).at(-1)?.payload.screen).toBe("play");
-  });
+  }, 12000);
 
   it("CU17 EV-01: two open sockets for the same device share one gap-free seq sequence", async () => {
     const host = await start();

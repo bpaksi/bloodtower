@@ -1,3 +1,4 @@
+import { VOLUME_NAMES } from "../../../protocols/v2/views.ts";
 import type { ViewAction } from "../../views/state.ts";
 import type { DeviceSound, ShellState } from "./state.ts";
 
@@ -9,17 +10,18 @@ export const GAME_START_SOUND = 95;
 export const DEFAULT_TOWER_VOLUME = 2;
 
 export const VOLUME_KEEP_PROMPT = "volume-keep";
-export const VOLUME_AGAIN_PROMPT = "volume-again";
 export const volumePrompt = (level: number): string => `volume-${level}`;
 
 export const VOLUME_LEVELS = [0, 1, 2] as const;
+export const previewPending = (state: ShellState): boolean =>
+  Object.values(state.sound).some((sound) => sound.pending !== null);
 
 /** The volume line the Story board shows on Pick story (SCR-006, Bob 2026-10-31). */
 export const VOLUME_LINE = "How loud should the tower be? Press one to hear it.";
 
 /** The tower plays the sound only on the connect track, and only while the link is up. */
 export const towerPlaysVolume = (state: ShellState): boolean =>
-  state.towerChoice === "connect" && state.towerLinked;
+  state.towerChoice === "connect" && state.towerLinked && state.tower.connection === "connected";
 
 /**
  * The volume step runs on Pick story on the connect track only (DEC-903). Play without Tower has
@@ -36,19 +38,18 @@ export const soundStepOnBoard = (state: ShellState): boolean =>
 const ownSound = (state: ShellState, deviceId: string): DeviceSound =>
   state.sound[deviceId] ?? { phase: "levels", played: null, pending: null };
 
-/**
- * A volume press. Returns true when the tower must play Dungeon Complete at it. If the link is
- * down no sound can play, so the press counts as played right away. No iPad plays sound.
- */
+/** One physical speaker for the table. A missing link can never count as a sample. */
 export const pressVolume = (state: ShellState, deviceId: string, level: number): boolean => {
   const own = ownSound(state, deviceId);
-  if (!volumeStepOn(state) || own.phase !== "levels" || own.pending !== null) return false;
-  if (towerPlaysVolume(state)) {
-    state.sound = { ...state.sound, [deviceId]: { ...own, played: null, pending: level } };
-    return true;
-  }
-  state.sound = { ...state.sound, [deviceId]: { ...own, played: level, pending: null } };
-  return false;
+  if (
+    !volumeStepOn(state) ||
+    !towerPlaysVolume(state) ||
+    own.phase !== "levels" ||
+    previewPending(state)
+  )
+    return false;
+  state.sound = { ...state.sound, [deviceId]: { ...own, played: null, pending: level } };
+  return true;
 };
 
 /** The tower's answer to a volume press. A failed sound leaves Keep disabled. */
@@ -62,7 +63,7 @@ export const applyVolumeResult = (
   if (own.phase !== "levels" || own.pending !== level) return;
   state.sound = {
     ...state.sound,
-    [deviceId]: { ...own, played: ok ? level : null, pending: null },
+    [deviceId]: { ...own, played: ok && towerPlaysVolume(state) ? level : null, pending: null },
   };
 };
 
@@ -73,7 +74,13 @@ export const answerVolume = (
   answer: "keep" | "again",
 ): void => {
   const own = ownSound(state, deviceId);
-  if (!volumeStepOn(state) || own.phase !== "levels" || own.pending !== null) return;
+  if (
+    !volumeStepOn(state) ||
+    !towerPlaysVolume(state) ||
+    own.phase !== "levels" ||
+    previewPending(state)
+  )
+    return;
   if (answer === "again") {
     state.sound = { ...state.sound, [deviceId]: { ...own, played: null } };
     return;
@@ -90,6 +97,11 @@ export const answerVolume = (
 export const soundActions = (state: ShellState): ViewAction[] => {
   if (!volumeStepOn(state)) return [];
   const actions: ViewAction[] = [];
+  const blocked = previewPending(state)
+    ? "Wait for the Tower sample."
+    : !towerPlaysVolume(state)
+      ? "Tower unavailable."
+      : null;
   for (const deviceId of state.devices) {
     const own = ownSound(state, deviceId);
     if (own.phase === "done") continue;
@@ -97,37 +109,20 @@ export const soundActions = (state: ShellState): ViewAction[] => {
       actions.push({
         promptId: volumePrompt(level),
         actionId: "volume-play",
-        label: `Volume ${level}`,
+        label: VOLUME_NAMES[level],
         deviceId,
-        open: true,
+        ...(blocked ? { open: false, reason: blocked } : { open: true }),
       });
     }
-    const ready = own.played !== null;
-    actions.push(
-      ready
-        ? {
-            promptId: VOLUME_KEEP_PROMPT,
-            actionId: "volume-keep",
-            label: "Keep",
-            deviceId,
-            open: true,
-          }
-        : {
-            promptId: VOLUME_KEEP_PROMPT,
-            actionId: "volume-keep",
-            label: "Keep",
-            deviceId,
-            open: false,
-            reason: "Play a volume first.",
-          },
-      {
-        promptId: VOLUME_AGAIN_PROMPT,
-        actionId: "volume-again",
-        label: "Try another",
-        deviceId,
-        open: true,
-      },
-    );
+    actions.push({
+      promptId: VOLUME_KEEP_PROMPT,
+      actionId: "volume-keep",
+      label: "Keep",
+      deviceId,
+      ...(blocked || own.played === null
+        ? { open: false, reason: blocked ?? "Play a volume first." }
+        : { open: true }),
+    });
   }
   return actions;
 };

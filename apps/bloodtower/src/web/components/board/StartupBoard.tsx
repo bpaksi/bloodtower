@@ -167,8 +167,7 @@ function VolumePanel({ line, live }: { line: string; live: boolean }) {
       </p>
       <p className="bt-startup-cue bt-volume-line">{line}</p>
       <p className="bt-startup-cue" data-volume-note="">
-        Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable until
-        kept.
+        Quiet is the recommended default. Choose a level on an iPad to hear the Tower.
       </p>
     </>
   );
@@ -992,7 +991,7 @@ function SessionOverBoard({ view }: { view: BoardView }) {
       data-screen={view.screen}
       data-paused="false"
       data-gear-opens={view.gear?.opens ?? 0}
-      data-volume={view.gear?.volume ?? undefined}
+      data-volume={view.gear?.keptVolume}
     >
       <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       <div className="bt-farewell" data-farewell="">
@@ -1008,9 +1007,16 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
   const warning = joinWarning(view);
   const status = startupStatus(view);
   const waiting =
-    view.screen === "session" && gameStats(view)
-      ? "Waiting for an iPad to play again or go back."
-      : waitingFor(view);
+    view.screen === "pick-story" && view.gear?.volumeBusy
+      ? "Waiting for the Tower sample to finish."
+      : volumeLine(view)
+        ? "Choose a Tower volume on an iPad, then tap Keep."
+        : view.screen === "pick-story" &&
+            view.actions.some((action) => action.actionId === "volume-play")
+          ? "Choose a story or finish setting Tower volume on another iPad."
+          : view.screen === "session" && gameStats(view)
+            ? "Waiting for an iPad to play again or go back."
+            : waitingFor(view);
   const setupStep = setupStepId(view);
   const join = joinFromBoard(view);
   return (
@@ -1032,7 +1038,7 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       data-unconfirmed-count={view.pieceCheck?.skippedCount ?? undefined}
       data-paused={view.gear?.paused ? "true" : "false"}
       data-gear-opens={view.gear?.opens ?? 0}
-      data-volume={view.gear?.volume ?? undefined}
+      data-volume={view.gear?.keptVolume}
     >
       <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}

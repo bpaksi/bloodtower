@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initPlayState } from "../../engine/loops/chapter/playState.ts";
 import { PROVING_GROUNDS_PLAY } from "../../engine/loops/session/playContent.ts";
 import { initialShellState, type ShellState } from "../../engine/loops/session/state.ts";
+import { stepShell } from "../../engine/loops/session/stepShell.ts";
 import { deserializeShellState, serializeShellState } from "./serialize.ts";
 
 describe("serializeShellState", () => {
@@ -43,6 +44,35 @@ describe("serializeShellState", () => {
     expect(restored.gearOwner).toBeNull();
     expect(restored.gearOpens).toBe(0);
     expect(restored.towerVolume).toBe(2);
+  });
+
+  it("preserves an explicit loud choice across restore without replaying a pending sample", () => {
+    const state = initialShellState({ sessionId: "s", seed: "volume" });
+    const restored = deserializeShellState(
+      serializeShellState({
+        ...state,
+        towerVolume: 0,
+        keptVolume: 0,
+        sound: { pad: { phase: "levels", played: null, pending: 1 } },
+      }),
+    );
+    expect(restored.keptVolume).toBe(0);
+    expect(restored.sound).toEqual({});
+    expect(deserializeShellState(serializeShellState(state)).keptVolume).toBeNull();
+  });
+
+  it("replays a logged settings Keep without a panel, a preview or another physical cue", () => {
+    const state = initialShellState({ sessionId: "s1", seed: "gear-keep" });
+    const restored = deserializeShellState(serializeShellState(state));
+    const replay = stepShell(restored, {
+      kind: "gear",
+      v: 1,
+      action: "keep-volume",
+      deviceId: "pad",
+      volume: 0,
+    });
+    expect(replay.state.keptVolume).toBe(0);
+    expect(replay.effects.some((effect) => effect.kind === "tower-command")).toBe(false);
   });
 
   it("reads a pre-C2-11 checkpoint without drums as calibrated home (0, 0, 0)", () => {
