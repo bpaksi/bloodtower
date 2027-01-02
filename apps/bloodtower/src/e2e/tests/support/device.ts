@@ -651,3 +651,26 @@ export const holdsFor = async (
     await check();
   }
 };
+
+/**
+ * Sends Choose for a story the iPad no longer lets anyone press (#1515), over the page's own
+ * session socket (`installSessionSocketHook`): the host still answers it with Not playable yet.
+ */
+export const chooseUnavailableStory = async (pad: Page, storyId: string): Promise<void> => {
+  await expect(
+    pad.locator(`button[data-prompt-id="continue-pick-story-${storyId}"]`),
+  ).toBeDisabled();
+  await pad.evaluate((id) => {
+    const socket = (window as unknown as { __btSessionSocket?: WebSocket }).__btSessionSocket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      throw new Error("Session socket is not open.");
+    }
+    socket.send(
+      JSON.stringify({
+        v: 2,
+        type: "act",
+        payload: { promptId: `continue-pick-story-${id}`, actionId: "continue", args: {} },
+      }),
+    );
+  }, storyId);
+};

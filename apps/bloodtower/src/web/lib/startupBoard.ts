@@ -254,11 +254,11 @@ export const waitingFor = (view: BoardView): string => {
     case "base-board":
       return "Press Done on an iPad when the Board is ready.";
     case "tower-choice":
-      return "Press Select Tower or Play without the Tower on an iPad.";
+      return "Press Use the Tower or Play without the Tower on an iPad.";
     case "tower-wake":
       if (offers(view, "tower-list-done")) return "Press Done on an iPad when the Tower is ready.";
-      if (offers(view, "tower-connect")) return "Press Select Tower on an iPad.";
-      if (offers(view, "tower-calibrate")) return "Press Calibrate Tower on an iPad.";
+      if (offers(view, "tower-connect")) return "Press Connect the Tower on an iPad.";
+      if (offers(view, "tower-calibrate")) return "Press Calibrate the Tower on an iPad.";
       if (asksKingdom(view)) return "Waiting for an iPad to name the kingdom.";
       return asksFacing(view) ? "Waiting for an iPad to light one side." : "Waiting for the Tower.";
     case "pick-story":

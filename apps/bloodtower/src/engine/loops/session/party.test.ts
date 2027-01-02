@@ -298,3 +298,43 @@ describe("party size and pick heroes", () => {
     expect(projectShellView(current).chosenSettingIds).toBeUndefined();
   });
 });
+
+describe("the TV follows the hero an iPad browses (#1514)", () => {
+  const browse = (heroId: string, deviceId = "ipad-0") =>
+    run([{ kind: "focus-setting", v: 1, deviceId, settingId: heroId }]);
+  const focus = () => {
+    const board = project(projectShellView(current), { kind: "board" });
+    return "heroFocus" in board ? board.heroFocus : undefined;
+  };
+
+  it("moves the TV's hero and takes or releases nothing", () => {
+    toClaim();
+    current = hold("hero-a", "take");
+    const holdings = { ...current.holdings };
+    browse("hero-c");
+    expect(focus()).toBe("hero-c");
+    expect(current.holdings).toEqual(holdings);
+    const seq = current.eventSeq;
+    browse("hero-c");
+    browse("no-such-hero");
+    expect(focus()).toBe("hero-c");
+    expect(current.eventSeq).toBe(seq);
+  });
+
+  it("shows the latest browse of two iPads", () => {
+    toClaim();
+    browse("hero-b", "ipad-0");
+    browse("hero-d", "ipad-1");
+    expect(focus()).toBe("hero-d");
+    browse("hero-b", "ipad-0");
+    expect(focus()).toBe("hero-b");
+  });
+
+  it("forgets the focus once Party Join is left", () => {
+    toClaim();
+    browse("hero-b");
+    backToSettings();
+    expect(current.heroFocus).toBeNull();
+    expect(focus()).toBeUndefined();
+  });
+});

@@ -1225,7 +1225,7 @@ describe("metadata-only Pick Story door", () => {
     const view = projectShellView(state);
     const device = project(view, { kind: "device", deviceId: "ipad-0" });
     expect(device.doors).toEqual([
-      { id: "dracula", title: "The Count of Vellmoor", focus: true },
+      { id: "dracula", title: "The Count of Vellmoor", focus: true, playable: false },
       { id: "test", title: "Proving Grounds", focus: false },
     ]);
     const choose = device.actions.find((action) => action.actionId === "continue");

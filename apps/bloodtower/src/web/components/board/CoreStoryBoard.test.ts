@@ -168,11 +168,37 @@ describe("story board startup chrome", () => {
     expect(markup).toContain('data-board-mode="startup"');
     expect(markup).toContain('data-join-code="124285"');
     expect(markup).toContain("1 of 4 picked");
-    expect(markup).toContain("Open");
+    expect(markup).toContain("Empty place");
+    expect(markup).toContain("Available");
     expect(markup).toContain("Picked");
-    expect(markup).toContain('data-portrait-card="Hero B"');
+    expect(markup).toContain('data-portrait-card="Hero A"');
     expect(markup).not.toContain("Hero A — waiting");
     expect(markup).not.toContain("data-hero-place");
+  });
+
+  it("#1514 features the browsed hero, then the full party, then the browsed hero again", () => {
+    const stage = (held: string[], heroFocus: string) => {
+      const markup = html({
+        ...splashView,
+        screen: "claim-heroes",
+        levels: [
+          join,
+          { id: "claim-heroes", label: "claim-heroes", shows: `${held.length} of 2 picked` },
+        ],
+        heroFocus,
+        heroes: ["hero-a", "hero-b", "hero-c"].map((id) => ({
+          id,
+          name: id,
+          held: held.includes(id),
+        })),
+      });
+      return [...markup.matchAll(/data-hero-focus="([^"]+)"/g)].map((match) => match[1]);
+    };
+    expect(stage([], "hero-b")).toEqual(["hero-b"]);
+    expect(stage(["hero-a"], "hero-c")).toEqual(["hero-c"]);
+    expect(stage(["hero-a", "hero-b"], "hero-c")).toEqual(["hero-a", "hero-b"]);
+    expect(stage(["hero-a"], "hero-b")).toEqual(["hero-b"]);
+    expect(stage(["hero-a", "hero-c"], "hero-c")).toEqual(["hero-a", "hero-c"]);
   });
 
   describe("hero cards at Pick (CU/08)", () => {
@@ -215,7 +241,7 @@ describe("story board startup chrome", () => {
       expect(markup).toContain(">Heal<");
       expect(markup).toContain('data-held="true"');
       expect(markup).toContain(">Picked<");
-      expect(markup).toContain(">Open<");
+      expect(markup).toContain(">Available<");
     });
 
     it("EV-05: an unknown field reads unavailable, never 0", () => {

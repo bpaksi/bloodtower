@@ -1,7 +1,6 @@
 "use client";
 
 import type { BoardView, PieceCheckView } from "bloodtower-protocols";
-import { useEffect, useState } from "react";
 import { joinWarning } from "../../lib/boardView";
 import { JoinQr } from "../../lib/qr";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
@@ -267,7 +266,7 @@ function TowerChoicePanel({ view }: { view: BoardView }) {
       ) : null}
       <p className="bt-startup-cue">{publicLine(view)}</p>
       <p className="bt-startup-cue" data-tower-options="">
-        On an iPad: Select Tower, then Calibrate Tower — or Play without the Tower.
+        On an iPad: Use the Tower, then connect and calibrate it. Or Play without the Tower.
       </p>
     </div>
   );
@@ -290,105 +289,101 @@ function TowerWakePanel({ view }: { view: BoardView }) {
   );
 }
 
-const HERO_CAROUSEL_MS = 5_000;
-
-function HeroPeek({ hero, side }: { hero: PoolHero; side: "previous" | "next" }) {
-  return (
-    <aside
-      className="bt-carousel-peek bt-hero-carousel-peek"
-      data-carousel-side={side}
-      data-hero-peek={hero.id}
-      data-held={hero.held ? "true" : "false"}
-    >
-      <PortraitCard src={heroPortraitSrc(hero.id)} name={hero.name} label={hero.name} compact />
-      <p>{hero.name}</p>
-    </aside>
-  );
-}
-
+/** One hero, large, named once, with what sets it apart (#1526). */
 function HeroFocus({ hero }: { hero: PoolHero }) {
   return (
     <article
-      className="bt-carousel-focus bt-hero-carousel-focus"
+      className="bt-party-hero"
       data-hero-focus={hero.id}
       data-held={hero.held ? "true" : "false"}
       aria-current="true"
     >
-      <PortraitCard src={heroPortraitSrc(hero.id)} name={hero.name} label={hero.name} />
-      <h2>{hero.name}</h2>
-      <p className="bt-claim-state" data-hero-claim-state="">
-        {hero.held ? "Picked" : "Open"}
-      </p>
-      <p className="bt-carousel-tagline" data-hero-bio="">
-        <span data-card-class="">{heroClassWord(hero.role)}</span> ·{" "}
-        <span data-card-fight="">{heroField("Fight", hero.fight)}</span> ·{" "}
-        <span data-card-hp="">{heroField("Hit points", hero.hitPoints)}</span> ·{" "}
-        <span data-card-line="">{hero.ability ?? HERO_UNAVAILABLE}</span>
-      </p>
+      {/* The heading names the hero, so the portrait says nothing. */}
+      <PortraitCard src={heroPortraitSrc(hero.id)} name={hero.name} accessibleLabel="" frameOnly />
+      <div className="bt-party-hero-words">
+        <h2>{hero.name}</h2>
+        <p className="bt-claim-state" data-hero-claim-state="">
+          {hero.held ? "In the party" : "Available"}
+        </p>
+        <p className="bt-party-hero-class">{heroClassWord(hero.role)}</p>
+        <p className="bt-party-hero-stats">
+          {heroField("Fight", hero.fight)} · {heroField("Hit points", hero.hitPoints)}
+        </p>
+        <p className="bt-party-hero-ability">{hero.ability ?? HERO_UNAVAILABLE}</p>
+      </div>
     </article>
   );
 }
 
+/** One hero's name in the party or among the rest. Its full card is read out, not drawn twice. */
+function HeroName({ hero }: { hero: PoolHero }) {
+  return (
+    <li className="bt-party-name" data-hero={hero.id} data-held={hero.held ? "true" : "false"}>
+      <span>{hero.name}</span>
+      {hero.held ? <span className="bt-claim-state">Picked</span> : null}
+      <span className="bt-visually-hidden">
+        <span data-card-class="">{heroClassWord(hero.role)}</span>{" "}
+        <span data-card-fight="">{heroField("Fight", hero.fight)}</span>{" "}
+        <span data-card-hp="">{heroField("Hit points", hero.hitPoints)}</span>{" "}
+        <span data-card-line="">{hero.ability ?? HERO_UNAVAILABLE}</span>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Party Join on the TV: the hero an iPad is looking at (#1514), and under it the party's places
+ * apart from the heroes still to be had. Once the party is full, the picks themselves fill the
+ * stage. Nothing here moves by itself.
+ */
 function ClaimPanel({ view }: { view: BoardView }) {
   const ask = claimAsk(view);
   const heroes = view.heroes;
-  const [focusIndex, setFocusIndex] = useState(0);
-
-  useEffect(() => {
-    if (heroes.length < 2) return;
-    const reduced =
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
-    const timer = setInterval(() => {
-      setFocusIndex((index) => (index + 1) % heroes.length);
-    }, HERO_CAROUSEL_MS);
-    return () => clearInterval(timer);
-  }, [heroes.length]);
-
-  const safeIndex = heroes.length > 0 ? focusIndex % heroes.length : 0;
-  const focused = heroes[safeIndex] ?? null;
-  const previous =
-    heroes.length > 2 ? (heroes[(safeIndex - 1 + heroes.length) % heroes.length] ?? null) : null;
-  const next = heroes.length > 1 ? (heroes[(safeIndex + 1) % heroes.length] ?? null) : null;
-
+  const picked = heroes.filter((hero) => hero.held);
+  const full = ask.left === 0 && picked.length > 0;
+  const focused = heroes.find((hero) => hero.id === view.heroFocus) ?? heroes[0] ?? null;
+  const shown = full ? picked : focused ? [focused] : [];
+  const open = heroes.filter((hero) => !hero.held);
+  // A place with nobody in it yet; the count the host asks for says how many there are.
+  const empty = Array.from(
+    { length: ask.left },
+    (_, index) => `place-${picked.length + index + 1}`,
+  );
   return (
-    <div data-startup-panel="claim-heroes" data-party-full={ask.left === 0 ? "true" : "false"}>
+    <div data-startup-panel="claim-heroes" data-party-full={full ? "true" : "false"}>
       <p className="bt-kicker">The party</p>
       <h1 className="bt-startup-title">{ask.title}</h1>
       <p className="bt-startup-progress" data-claim-count="" data-claim-left={ask.left}>
         {claimCount(view)}
       </p>
-      {focused ? (
-        <div
-          className={previous || next ? "bt-carousel bt-hero-carousel" : "bt-door bt-hero-carousel"}
-          data-hero-carousel=""
-        >
-          {previous ? <HeroPeek hero={previous} side="previous" /> : null}
-          <HeroFocus hero={focused} />
-          {next ? <HeroPeek hero={next} side="next" /> : null}
+      <div className="bt-party-stage" data-hero-carousel="" data-count={shown.length}>
+        {shown.map((hero) => (
+          <HeroFocus key={hero.id} hero={hero} />
+        ))}
+      </div>
+      <div className="bt-party-places">
+        <p className="bt-party-label">Party</p>
+        <ul data-party-slots="">
+          {picked.map((hero) => (
+            <HeroName key={hero.id} hero={hero} />
+          ))}
+          {empty.map((place) => (
+            <li key={place} className="bt-party-name" data-party-empty="">
+              Empty place
+            </li>
+          ))}
+        </ul>
+      </div>
+      {open.length > 0 ? (
+        <div className="bt-party-places bt-party-rest">
+          <p className="bt-party-label">{full ? "Not chosen" : "Available"}</p>
+          <ul data-party-available="">
+            {open.map((hero) => (
+              <HeroName key={hero.id} hero={hero} />
+            ))}
+          </ul>
         </div>
       ) : null}
-      <ul className="bt-hunter-roster bt-hero-roster-strip">
-        {heroes.map((hero) => (
-          <li
-            key={hero.id}
-            className="bt-hero-roster-pill"
-            data-hero={hero.id}
-            data-held={hero.held ? "true" : "false"}
-          >
-            <span>{hero.name}</span>
-            <span className="bt-claim-state">{hero.held ? "Picked" : "Open"}</span>
-            <span className="bt-visually-hidden">
-              <span data-card-class="">{heroClassWord(hero.role)}</span>{" "}
-              <span data-card-fight="">{heroField("Fight", hero.fight)}</span>{" "}
-              <span data-card-hp="">{heroField("Hit points", hero.hitPoints)}</span>{" "}
-              <span data-card-line="">{hero.ability ?? HERO_UNAVAILABLE}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -1013,6 +1008,8 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       : waitingFor(view);
   const setupStep = setupStepId(view);
   const join = joinFromBoard(view);
+  const panelOpen = Boolean(view.gear?.panel);
+  const corner = Boolean(join) && !panelOpen && CORNER_QR_SCREENS.has(view.screen);
   return (
     <main
       {...screenMark(STARTUP_SCREEN, startupVariant(view.screen, view.pieceCheck), {
@@ -1033,6 +1030,8 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
       data-paused={view.gear?.paused ? "true" : "false"}
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
+      data-help-open={view.help ? "true" : undefined}
+      data-corner-join={corner ? "true" : undefined}
     >
       <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
@@ -1049,7 +1048,8 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
           <span data-status="step">{status.step}</span>
         </p>
       ) : null}
-      {join && CORNER_QR_SCREENS.has(view.screen) ? (
+      {/* @bt-visual-ignore: the corner QR is on any look with a join code */}
+      {join && corner ? (
         <aside className="bt-join-corner" data-join-corner="" data-join-code={join.code}>
           <div className="bt-qr">
             <JoinQr url={join.url} />
@@ -1058,21 +1058,26 @@ export function StartupBoard({ view, debug }: { view: BoardView; debug?: boolean
         </aside>
       ) : null}
       {/* @bt-visual-ignore: the gear panel is an overlay on any look; its panel is in meta */}
-      {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
-      <div className="bt-startup-stage">
-        <DialogFrame className="bt-ink-in" data-startup-dialog="">
-          <StartupPanel view={view} />
-        </DialogFrame>
-        <p
-          className="bt-next"
-          data-next-prompt=""
-          data-len={waiting.length > 80 ? "long" : waiting.length > 42 ? "mid" : undefined}
-          role="status"
-          aria-label="Waiting"
-        >
-          <b>{waiting}</b>
-        </p>
-      </div>
+      {view.gear && panelOpen ? (
+        <div className="bt-startup-sheet">
+          <GearBoardPanel gear={view.gear} />
+        </div>
+      ) : (
+        <div className="bt-startup-stage">
+          <DialogFrame className="bt-ink-in" data-startup-dialog="">
+            <StartupPanel view={view} />
+          </DialogFrame>
+          <p
+            className="bt-next"
+            data-next-prompt=""
+            data-len={waiting.length > 80 ? "long" : waiting.length > 42 ? "mid" : undefined}
+            role="status"
+            aria-label="Waiting"
+          >
+            <b>{waiting}</b>
+          </p>
+        </div>
+      )}
       {/* @bt-visual-ignore: shared Help is an overlay on any look */}
       <SharedHelp help={view.help} />
       {/* @bt-visual-ignore: ?debug=1 only, never in a capture */}

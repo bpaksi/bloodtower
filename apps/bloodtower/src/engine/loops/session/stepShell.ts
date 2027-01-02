@@ -679,6 +679,16 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
   }
 
   if (e.kind === "focus-setting") {
+    // Party Join sends the hero an iPad browsed to on the same press (#1514): like a setting row,
+    // it only moves what the TV has in front. With two iPads the latest browse wins.
+    if (state.screen === "claim-heroes") {
+      const roster = state.stories.find((entry) => entry.card.id === state.boundStoryId)?.heroes;
+      if (!roster?.some((hero) => hero.id === e.settingId) || state.heroFocus === e.settingId) {
+        return withEffects(state, effects);
+      }
+      effects.push({ kind: "view-refresh", v: 1 });
+      return withEffects({ ...state, heroFocus: e.settingId, eventSeq: eventSeq + 1 }, effects);
+    }
     const story = state.stories.find((entry) => entry.card.id === state.chosenStoryId);
     const known = settingRows(story).some((row) => row.id === e.settingId);
     if (state.screen !== "game-settings" || !known) return withEffects(state, effects);
@@ -1568,6 +1578,8 @@ export const stepShell = (state: ShellState, event: ShellEvent): ShellStepResult
   let next = kept;
   // Help belongs to the screen it was asked on: it never stays up over the next one (#1180).
   if (next.sharedHelp && next.sharedHelp.on !== next.screen) next = { ...next, sharedHelp: null };
+  // A browsed hero is the TV's only while the party is being picked (#1514).
+  if (next.heroFocus && next.screen !== "claim-heroes") next = { ...next, heroFocus: null };
   // The count is for stopping this game: once it stopped, or was lost, there is nothing to count.
   if (next.skullCount && !stopNeedsCounts(next)) next = { ...next, skullCount: null };
   // A Menu panel that waited under the count does not come up over the next screen.

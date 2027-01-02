@@ -320,12 +320,9 @@ test("drill in to a quit game, Play again with prefilled claims, and its seed (E
     // EV-03, EV-15: the same heroes on this iPad, selected; one Confirm, open because all are held.
     await expect(deviceMain(pad.page).locator("[data-pick-status]")).toHaveText("4 of 4 picked");
     await expect(boardMain(board.page).locator("[data-claim-count]")).toHaveText("4 of 4 picked");
-    await expect(deviceMain(pad.page).locator("[data-deselect-hero]")).toHaveCount(4);
+    await expect(deviceMain(pad.page).locator("[data-picked-hero]")).toHaveCount(4);
     for (const hero of HERO_IDS) {
-      await expect(deviceMain(pad.page).locator(`[data-deselect-hero="${hero}"]`)).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      await expect(deviceMain(pad.page).locator(`[data-picked-hero="${hero}"]`)).toBeVisible();
     }
     await expect(deviceMain(pad.page).locator("[data-hunter][aria-pressed='true']")).toHaveCount(1);
     const confirm = pad.page.locator('button[data-prompt-id="continue-claim-heroes"]');
@@ -464,15 +461,10 @@ test("an iPad that left loses its prefill, and Confirm stays closed until all fo
     });
     await expect(deviceMain(padA.page).locator("[data-pick-status]")).toHaveText("2 of 4 picked");
     await expect(boardMain(board.page).locator("[data-claim-count]")).toHaveText("2 of 4 picked");
-    await expect(deviceMain(padA.page).locator("[data-deselect-hero]")).toHaveCount(2);
-    await expect(deviceMain(padA.page).locator('[data-deselect-hero="hero-a"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(deviceMain(padA.page).locator('[data-deselect-hero="hero-b"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(deviceMain(padA.page).locator("[data-picked-hero]")).toHaveCount(2);
+    for (const hero of ["hero-a", "hero-b"]) {
+      await expect(deviceMain(padA.page).locator(`[data-picked-hero="${hero}"]`)).toBeVisible();
+    }
     // The left iPad's heroes are not held by anyone, and can be claimed here.
     await expect(boardMain(board.page).locator('[data-hero="hero-c"]')).toHaveAttribute(
       "data-held",

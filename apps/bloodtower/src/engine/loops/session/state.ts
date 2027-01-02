@@ -216,6 +216,11 @@ export type ShellState = {
   setSerial: number;
   /** The Game settings row the TV has in focus (#1180), or null for the first. Not kept. */
   settingFocus: string | null;
+  /**
+   * The hero Party Join has in front of it on the TV (#1514): the last one any iPad browsed to or
+   * picked. Only what the TV shows; never saved, never a claim.
+   */
+  heroFocus: string | null;
   /** Game settings explicitly picked on an iPad this pass (#1095). Not kept in saves. */
   chosenSettings: string[];
   /**
@@ -378,6 +383,7 @@ export const initialShellState = (input: {
     settingValues: {},
     setSerial: 0,
     settingFocus: null,
+    heroFocus: null,
     chosenSettings: [],
     sharedHelp: null,
     skullCount: null,

@@ -362,7 +362,7 @@ test(
   },
 );
 
-test("W1 the bar, Menu dialog, pinned Continue and no page scroll on claim-heroes", async ({
+test("W1 the bar, Menu dialog, Continue by the picks and no page scroll on claim-heroes", async ({
   browser,
 }, testInfo) => {
   test.setTimeout(120_000);
@@ -393,6 +393,10 @@ test("W1 the bar, Menu dialog, pinned Continue and no page scroll on claim-heroe
 
     if (testInfo.project.name === "phone") {
       await holdHeroesFromTest(page, [...HERO_IDS]);
+      // #1526: Continue sits with the picks, in sight without a scroll.
+      const next = page.locator('.bt-claim-next button[data-action-id="continue"]');
+      await expect(next).toHaveCount(1);
+      await expect(next).toBeInViewport({ ratio: 1 });
       await page.locator(".bt-scroll").evaluate((node) => {
         const spacer = document.createElement("div");
         spacer.style.height = "3000px";
@@ -408,13 +412,6 @@ test("W1 the bar, Menu dialog, pinned Continue and no page scroll on claim-heroe
       expect(scroller.height).toBeLessThanOrEqual(scroller.inner);
       const barBox = await box(bar);
       expect(Math.abs(view.height - (barBox.y + barBox.height))).toBeLessThanOrEqual(8);
-      const next = page.locator('button[data-action-id="continue"]');
-      await expect(next).toHaveCount(1);
-      const nextBox = await box(next);
-      expect(nextBox.y).toBeGreaterThanOrEqual(0);
-      expect(nextBox.y + nextBox.height).toBeLessThanOrEqual(view.height);
-      const inScroll = await next.evaluate((node) => node.closest(".bt-scroll") !== null);
-      expect(inScroll).toBe(false);
       await expect(bar.locator('[data-action="back"]')).toBeVisible();
     }
   } finally {
@@ -689,26 +686,6 @@ const greyReason = async (page: Page, id: string, reason: string) => {
   await expect(item).toHaveCSS("opacity", "0.5");
 };
 
-const outsidePoint = async (page: Page, target: Locator) => {
-  const targetBox = await box(target);
-  const dialogBox = await box(page.locator("[data-menu]"));
-  const candidates = [
-    { x: targetBox.x + 2, y: targetBox.y + targetBox.height / 2 },
-    { x: targetBox.x + targetBox.width - 2, y: targetBox.y + targetBox.height / 2 },
-    { x: targetBox.x + targetBox.width / 2, y: targetBox.y + 2 },
-    { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height - 2 },
-  ];
-  const hit = candidates.find(
-    (point) =>
-      point.x < dialogBox.x ||
-      point.x > dialogBox.x + dialogBox.width ||
-      point.y < dialogBox.y ||
-      point.y > dialogBox.y + dialogBox.height,
-  );
-  if (!hit) throw new Error("The actionable button sits entirely under the dialog.");
-  return hit;
-};
-
 test(
   "Close, a tap outside and the gear each close the Menu",
   { tag: "@ipad-only" },
@@ -734,8 +711,9 @@ test(
 
       await resetActs(page);
       await openMenu(page);
-      const nextBtn = page.locator('button[data-action="hero-next"]');
-      const point = await outsidePoint(page, nextBtn);
+      // #1525: an upright iPad's Menu covers the picks, so the tap lands on the shade above it.
+      const menuBox = await box(page.locator("[data-menu]"));
+      const point = { x: menuBox.x + menuBox.width / 2, y: menuBox.y / 2 };
       await page.touchscreen.tap(point.x, point.y);
       await expect(page.locator("[data-menu]")).toHaveCount(0);
       await expect(page.locator('[data-action="menu"]')).toHaveAttribute("aria-expanded", "false");
@@ -1144,6 +1122,26 @@ test(
         holderB ?? "",
       );
       await expect(after.locator('[data-hero="hero-b"]')).toHaveAttribute(
+        "data-holder",
+        holderA ?? "",
+      );
+      await donePanel();
+
+      // #1525: "All settings" leaves the panel with two heroes picked, and swaps nobody.
+      await openPanel("change-who-holds-whom");
+      await device.getByRole("button", { name: "Halden" }).click();
+      await device.getByRole("button", { name: "Tilda" }).click();
+      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Tilda");
+      await device.locator("[data-gear-menu]").click();
+      await expect(device.locator("[data-menu]")).toBeVisible();
+      await expect(board.locator("[data-panel]")).toHaveCount(0);
+      await device.locator('[data-menu] [data-gear-item="current-party"]').click();
+      const kept = board.locator('[data-panel="current-party"]');
+      await expect(kept.locator('[data-hero="hero-a"]')).toHaveAttribute(
+        "data-holder",
+        holderB ?? "",
+      );
+      await expect(kept.locator('[data-hero="hero-b"]')).toHaveAttribute(
         "data-holder",
         holderA ?? "",
       );

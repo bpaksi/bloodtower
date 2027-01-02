@@ -9,7 +9,13 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
+import {
+  act,
+  chooseUnavailableStory,
+  deviceMain,
+  readStatus,
+  untilScreen,
+} from "./support/device.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
 const NAMES = ["Halden", "Tilda", "Silas", "Fenn", "Calder", "Rhian"] as const;
@@ -366,17 +372,15 @@ test(
       for (const heroId of ["hero-c", "hero-d", "hero-e", "hero-f"]) {
         const row = frame.locator(`[data-hero="${heroId}"]`);
         await expect(row).toHaveAttribute("data-held", "false");
-        await expect(row.getByText("Open", { exact: true })).toBeVisible();
+        await expect(row.getByText("Picked", { exact: true })).toHaveCount(0);
       }
-      // CU/08 + #1097: TV shows portrait carousel and every pool hero's class, fight, HP, and ability.
+      // #1526: one large hero, and every pool hero's class, fight, HP, and ability still read out.
       const cardA = frame.locator('[data-hero="hero-a"]');
       await expect(cardA.locator("[data-card-class]")).toHaveText("Fighter");
       await expect(cardA.locator("[data-card-fight]")).toHaveText("Fight 3");
       await expect(cardA.locator("[data-card-hp]")).toHaveText("Hit points 12");
       await expect(cardA.locator("[data-card-line]")).not.toHaveText("");
-      await expect(
-        frame.locator("[data-hero-carousel] [data-portrait-frame]").first(),
-      ).toBeVisible();
+      await expect(frame.locator("[data-hero-focus] [data-portrait-frame]").first()).toBeVisible();
       await expect(frame.locator("[data-hero] [data-card-line]")).toHaveCount(HEROES.length);
       await expect(frame.getByText(/waiting for a hero/i)).toHaveCount(0);
       await expect(frame.locator("[data-hero]").first()).not.toHaveAttribute("role", "button");
@@ -406,6 +410,72 @@ test(
       expect(boardText).not.toMatch(/\bClaim\b/);
       expect(boardText).not.toMatch(/\bHold\b/);
     } finally {
+      await context.close();
+      await session.host.close();
+    }
+  },
+);
+
+test(
+  "W4 the story board follows the hero each iPad browses",
+  { tag: "@desktop-only" },
+  async ({ browser }, testInfo) => {
+    test.setTimeout(120_000);
+    const session = await startAcceptanceHost(testInfo, { seed: "w4-focus", fakeWait: true });
+    const context = await browser.newContext({ baseURL: session.baseURL });
+    const otherContext = await browser.newContext({ baseURL: session.baseURL });
+    const page = await context.newPage();
+    const board = await context.newPage();
+    const other = await otherContext.newPage();
+    try {
+      await board.goto("/board");
+      await toSettings(page, session.host.joinCode);
+      await page.locator('button[data-option="n-2"]').click();
+      await throughTowerToClaim(page);
+      await installSessionSocketHook(other);
+      await other.goto(`/join?code=${session.host.joinCode}`);
+      await expect(deviceMain(other)).toHaveAttribute("data-screen", "claim-heroes");
+
+      const focus = board.locator("[data-hero-focus]");
+      const expectTv = async (...heroIds: string[]) => {
+        await expect(focus).toHaveCount(heroIds.length);
+        for (const [index, heroId] of heroIds.entries()) {
+          await expect(focus.nth(index)).toHaveAttribute("data-hero-focus", heroId);
+        }
+      };
+      const next = (pad: Page) => pad.locator('button[data-action="hero-next"]').click();
+      const shown = (pad: Page) => pad.locator("[data-hero-panel]");
+      const pick = (pad: Page, heroId: string) =>
+        pad.locator(`button[data-hunter="${heroId}"]`).click();
+
+      await next(page);
+      await expectTv("hero-b");
+      await expect(focus).toHaveAttribute("data-held", "false");
+      // Nothing moves by itself while the table waits.
+      session.waitClock?.advance(60_000);
+      await expectTv("hero-b");
+
+      // The latest browse wins on the TV; each iPad keeps its own.
+      await next(other);
+      await next(other);
+      await expectTv("hero-c");
+      await expect(shown(page)).toHaveAttribute("data-hero-panel", "hero-b");
+      await expect(shown(other)).toHaveAttribute("data-hero-panel", "hero-c");
+
+      await pick(page, "hero-b");
+      await expectTv("hero-b");
+      await pick(other, "hero-c");
+      await expectTv("hero-b", "hero-c");
+
+      await pick(other, "hero-c");
+      await expectTv("hero-c");
+      await expect(focus).toHaveAttribute("data-held", "false");
+      await next(other);
+      await expectTv("hero-d");
+      await pick(other, "hero-d");
+      await expectTv("hero-b", "hero-d");
+    } finally {
+      await otherContext.close();
       await context.close();
       await session.host.close();
     }
@@ -634,8 +704,8 @@ test(
       });
       await expect(
         page.locator('button[data-prompt-id="continue-pick-story-dracula"]'),
-      ).toBeEnabled();
-      await act(page, "continue-pick-story-dracula", "continue");
+      ).toBeDisabled();
+      await chooseUnavailableStory(page, "dracula");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "not-playable");
       await expect(page.locator("[data-setting]")).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Not playable yet");

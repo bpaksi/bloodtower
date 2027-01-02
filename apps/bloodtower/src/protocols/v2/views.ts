@@ -2144,6 +2144,8 @@ export const setupListSchema = z.strictObject({
       z.strictObject({
         text: z.string().min(1).max(1200),
         state: z.enum(["done", "now", "next"]),
+        /** What stays in the box, one entry each, on the row that says so (#1527). */
+        box: z.array(z.string().min(1).max(200)).max(32).optional(),
       }),
     )
     .min(1)
@@ -2187,6 +2189,8 @@ export const boardViewPayloadSchema = z
     settingFocus: z.string().min(1).max(64).optional(),
     /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
     chosenSettingIds: z.array(z.string().min(1).max(64)).max(8).optional(),
+    /** Party Join only (#1514): the hero an iPad last browsed to. */
+    heroFocus: heroIdSchema.optional(),
     /** Help an iPad put on the TV (#1180). */
     /** The TV shows the words and has no use for whose iPad asked. */
     help: sharedHelpSchema.omit({ by: true }).optional(),
@@ -2224,6 +2228,8 @@ const deviceDoorSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
   title: z.string().min(1).max(120),
   focus: z.boolean(),
+  /** Present and false for a story that cannot be started yet (#1515). */
+  playable: z.literal(false).optional(),
 });
 
 const deviceHeroSchema = z
@@ -2282,6 +2288,8 @@ export const deviceViewPayloadSchema = z
     settingFocus: z.string().min(1).max(64).optional(),
     /** The help on the TV now, whoever asked for it (#1180). */
     help: sharedHelpSchema.optional(),
+    /** The story being set up or played, as context for this iPad's task (#1524). */
+    storyTitle: z.string().min(1).max(120).optional(),
     /** The starting purse, as the TV has it (#1185). Present only on that setup step. */
     chance: chanceSchema.nullable().optional(),
     /** The setup list the table is on (DEC-1010). */

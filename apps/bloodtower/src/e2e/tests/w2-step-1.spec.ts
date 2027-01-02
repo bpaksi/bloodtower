@@ -162,10 +162,11 @@ test(
 
       await untilScreen(page, "tower-choice");
       await expectStep(page, "Tower", "Use the Tower tonight?");
-      const primary = mainOf(page).locator('[data-primary="true"]');
-      await expect(primary).toHaveCount(1);
-      await expect(primary).toHaveAccessibleName("Select Tower");
-      await expect(primary).toHaveAttribute("data-prompt-id", "tower-connect");
+      // Two choices of equal weight (#1518): neither looks already chosen.
+      await expect(mainOf(page).locator('[data-primary="true"]')).toHaveCount(0);
+      await expect(
+        mainOf(page).locator('button[data-prompt-id="tower-connect"]'),
+      ).toHaveAccessibleName("Use the Tower");
       const skip = mainOf(page).locator('[data-action="play-without-tower"]');
       await expect(skip).toHaveCount(1);
       await expect(skip).toHaveAccessibleName("Play without the Tower");

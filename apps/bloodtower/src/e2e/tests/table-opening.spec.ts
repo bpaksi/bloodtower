@@ -51,7 +51,9 @@ const newFields = ({ test: story }: { test: SourceJson }) => {
 };
 
 const tvMain = (page: Page) => page.locator("main.bt-board");
-const listRows = (tv: Page) => tv.locator("[data-setup-list] li");
+const listRows = (tv: Page) => tv.locator("[data-setup-list] ol li");
+/** What stays in the box is its own column, one piece a line (#1527). */
+const boxItems = (tv: Page) => tv.locator("[data-setup-list] [data-box-item]");
 /** The first-move words: the TV's caption, or the line above an iPad's moves. */
 const firstMove = (page: Page) =>
   page.locator("[data-caption-line]", { hasText: LINE }).or(page.locator("[data-first-move]"));
@@ -90,17 +92,20 @@ const openTable = async (browser: Browser, baseURL: string, joinCode: string, pa
 const roomUnderList = (tv: Page) =>
   tv.locator("[data-setup-list]").evaluate((list) => {
     const frame = list.closest(".bt-dialog-frame");
-    const last = list.querySelector("li:last-child");
-    if (!frame || !last) throw new Error("No list in a dialog.");
-    return frame.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+    const bottoms = [...list.querySelectorAll("li")].map(
+      (row) => row.getBoundingClientRect().bottom,
+    );
+    if (!frame || bottoms.length === 0) throw new Error("No list in a dialog.");
+    return frame.getBoundingClientRect().bottom - Math.max(...bottoms);
   });
 
 /** Every row of a list is on the TV at once, in full, in the 5% safe area (DEC-1010). */
-const expectWholeList = async (tv: Page, rows: (string | RegExp)[]) => {
+const expectWholeList = async (tv: Page, rows: (string | RegExp)[], box: string[] = []) => {
   await expect(listRows(tv)).toHaveText(rows);
+  await expect(boxItems(tv)).toHaveText(box);
   for (const size of [BOARD, { width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
     await tv.setViewportSize(size);
-    await expectUncovered(tv, "[data-setup-list] li", rows.length);
+    await expectUncovered(tv, "[data-setup-list] li", rows.length + box.length);
     // Clear of the dialog's drawn border too, which covers nothing it crosses.
     await expect.poll(() => roomUnderList(tv)).toBeGreaterThan(20);
   }
@@ -133,8 +138,16 @@ const startStory = async (tv: Page, pad: Page) => {
   await expect(tvMain(tv)).toHaveAttribute("data-moment", "grey-stair.01");
 };
 
-const BOX_ROW =
-  "Leave in the box: all cards, warrior and spirit tokens, virtue tiles, hero boards, dungeon tokens, special tokens, and the haggle die.";
+const BOX = [
+  "all cards",
+  "warrior and spirit tokens",
+  "virtue tiles",
+  "hero boards",
+  "dungeon tokens",
+  "special tokens",
+  "the haggle die",
+  "The Tower and its seals",
+];
 const MARKER_ROW =
   "Put 1 quest marker on Egan’s End (North) and 1 on Muted Forest (North). Keep 1 quest marker beside the Board.";
 
@@ -162,14 +175,16 @@ test(
       await enterWithoutTowerKeepSound(first);
 
       await toGameList(pads, 2);
-      await expectWholeList(tv, [
-        "Stand the party together on Egan’s End (North).",
-        MARKER_ROW,
-        "Count 22 skulls beside the Board. Put 2 back in the box.",
-        "Keep the foe tokens beside the Board.",
-        BOX_ROW,
-        "The Tower and its seals can stay in the box.",
-      ]);
+      await expectWholeList(
+        tv,
+        [
+          "Stand the party together on Egan’s End (North).",
+          MARKER_ROW,
+          "Count 22 skulls beside the Board. Put 2 back in the box.",
+          "Keep the foe tokens beside the Board.",
+        ],
+        BOX,
+      );
       await expect(first.getByRole("button", { name: "Done: this game is set" })).toHaveCount(1);
       await capturePair(testInfo, { board: tv, pads, pairId: "opening-game-list" });
 
@@ -206,15 +221,17 @@ test(
       await act(first, "session-play-again-confirm", "play-again");
       await act(first, "continue-claim-heroes", "continue");
       // The longest list there is: a second game, without the Tower.
-      await expectWholeList(tv, [
-        "Clear the last game: stand fallen buildings back up.",
-        "Stand the party together on Egan’s End (North).",
-        MARKER_ROW,
-        "Count 22 skulls beside the Board. Put 2 back in the box.",
-        "Keep the foe tokens beside the Board.",
-        BOX_ROW,
-        "The Tower and its seals can stay in the box.",
-      ]);
+      await expectWholeList(
+        tv,
+        [
+          "Clear the last game: stand fallen buildings back up.",
+          "Stand the party together on Egan’s End (North).",
+          MARKER_ROW,
+          "Count 22 skulls beside the Board. Put 2 back in the box.",
+          "Keep the foe tokens beside the Board.",
+        ],
+        BOX,
+      );
       await startStory(tv, first);
       await act(first, "skip-opening", "skip");
       await expect(firstMove(tv)).toContainText(LINE, { timeout: 30_000 });
@@ -243,13 +260,16 @@ test(
     try {
       await enterWithTower(pad);
       await toGameList(pads, 4);
-      await expectWholeList(tv, [
-        "Stand the party together on Egan’s End (North).",
-        MARKER_ROW,
-        "Count 22 skulls beside the Tower. Put 2 back in the box.",
-        "Keep the foe tokens beside the Board.",
-        BOX_ROW,
-      ]);
+      await expectWholeList(
+        tv,
+        [
+          "Stand the party together on Egan’s End (North).",
+          MARKER_ROW,
+          "Count 22 skulls beside the Tower. Put 2 back in the box.",
+          "Keep the foe tokens beside the Board.",
+        ],
+        BOX.slice(0, -1),
+      );
       const starts = () =>
         session.tower
           .sent()

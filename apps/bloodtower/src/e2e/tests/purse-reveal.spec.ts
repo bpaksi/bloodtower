@@ -149,12 +149,8 @@ test.describe("#1185 the starting purse on the TV", { tag: "@ipad-only" }, () =>
       const landed = Date.now();
       const amount = Number(await result.getAttribute("data-chance-amount"));
       expect([10, 20, 30, 40]).toContain(amount);
-      // The side turned to the table is the amount in words, and both are the host's.
-      const front = await tv.locator(".bt-die-side").evaluateAll((sides) => {
-        const wide = sides.map((side) => side.getBoundingClientRect().height);
-        return sides[wide.indexOf(Math.max(...wide))]?.textContent;
-      });
-      expect(Number(front)).toBe(amount);
+      // Both faces in view carry the drawn number at the top, as the words say it.
+      await expect(tv.locator("[data-die-top]")).toHaveText([String(amount), String(amount)]);
       await expect.poll(() => cues(tv)).toEqual({ die: 1, coin: 1 });
       await expect(result.locator("b")).toHaveCSS("opacity", "1");
       await shoot(tv, testInfo, "tv-3-result.png");
@@ -249,7 +245,7 @@ test.describe("#1185 the starting purse on the TV", { tag: "@ipad-only" }, () =>
     });
     try {
       const lit = pad.locator('button[data-prompt-id="tower-spin-starting-purse"]');
-      await expect(lit).toHaveText("Roll with the Tower’s lights");
+      await expect(lit).toHaveText("Roll for gold");
       await expect(roll(pad)).toHaveText("Roll on the TV only");
       await shoot(pad, testInfo, "ipad-tower-choice.png");
       const sequences = () => session.tower.sent().filter((row) => row.type === "sequence");

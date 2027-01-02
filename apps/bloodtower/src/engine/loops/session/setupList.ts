@@ -13,13 +13,16 @@ import type { ShellState } from "./state.ts";
  */
 
 /** `done` is behind the table, `now` is what it is on, `next` waits. */
-export type SetupRow = { text: string; state: "done" | "now" | "next" };
+/** `box` names what stays in the box one by one, so the TV can list it apart (#1527). */
+export type SetupRow = { text: string; state: "done" | "now" | "next"; box?: string[] };
 export type SetupList = { id: "board" | "tower" | "game"; title: string; rows: SetupRow[] };
 
 export const BOARD_LIST_ROWS = [
   "Lay out the 4 kingdoms around the middle.",
   "Put the 16 buildings on their spaces.",
 ] as const;
+
+const NO_TOWER_ROW = "The Tower and its seals can stay in the box.";
 
 const now = (text: string): SetupRow => ({ text, state: "now" });
 
@@ -100,6 +103,7 @@ const heroRow = (state: ShellState): string => {
 const gameRows = (state: ShellState, setup: SetupManifest): SetupRow[] => {
   const tower = state.towerLinked && !state.towerWithout;
   const { in_play: inPlay, spare } = setup.skulls;
+  const boxRow = setup.box.length > 0 ? `Leave in the box: ${inBox(setup.box)}.` : "";
   const rows = [
     // What an earlier game tonight left on the Board and in the Tower.
     state.games.length > 0
@@ -110,10 +114,15 @@ const gameRows = (state: ShellState, setup: SetupManifest): SetupRow[] => {
     `Count ${quantity(inPlay, "skull")} beside the ${tower ? "Tower" : "Board"}.${spare > 0 ? ` Put ${spare} back in the box.` : ""}`,
     "Keep the foe tokens beside the Board.",
     ...(setup.extras ?? []),
-    setup.box.length > 0 ? `Leave in the box: ${inBox(setup.box)}.` : "",
-    tower ? "" : "The Tower and its seals can stay in the box.",
+    boxRow,
+    tower ? "" : NO_TOWER_ROW,
   ];
-  return rows.filter((text) => text !== "").map(now);
+  return rows
+    .filter((text) => text !== "")
+    .map((text) => {
+      if (text === boxRow) return { ...now(text), box: [...setup.box] };
+      return text === NO_TOWER_ROW ? { ...now(text), box: ["The Tower and its seals"] } : now(text);
+    });
 };
 
 /** The list the table is on, or null between lists and for a pack with the older setup steps. */
