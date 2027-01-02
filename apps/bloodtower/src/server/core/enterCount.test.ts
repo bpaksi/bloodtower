@@ -244,5 +244,18 @@ describe("games saved before Enter asked (#1221)", () => {
       expect(group?.insideBuilding).toBe(true);
       expect(visitedSkulls(playOf(replayed.state), groupId, BAZAAR)).toBe(skulls);
     }
+
+    // Live (non-replay) unoffered --2 on a direct-Enter building is refused.
+    const liveTable = table({ allowTestSeed: true });
+    loadSave(liveTable, log.autosave, log.checkpoint, log.events, log.checkpoint.afterEventSeq);
+    const liveSession = await liveTable.boot();
+    const liveSeat = await goOn(liveSession);
+    await liveSeat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+    await liveSession.applyTestSeed(`~test-at:${BAZAAR}`);
+    await liveTable.endWait(liveSession);
+    const liveGroupId = openOffers(liveSession, "enter")[0]?.promptId.split("--")[1] ?? "hero-a";
+    await liveSeat.act(`enter--${liveGroupId}--${BAZAAR}--2`, "enter");
+    const liveGroup = playOf(liveSession.state()).groups.find((row) => row.id === liveGroupId);
+    expect(liveGroup?.insideBuilding).toBe(false);
   });
 });

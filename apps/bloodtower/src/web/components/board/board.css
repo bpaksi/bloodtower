@@ -4434,21 +4434,27 @@
   }
 }
 
-/* Compact TV viewports such as 1024x600 (#1523): keep chapter, phase, turn, moves, party HP and objectives readable without clipping. */
-@media (max-width: 1280px), (max-height: 760px) {
+/* Compact TV viewports such as 1024x600 (#1523): keep chapter, phase, turn, moves, party HP and objectives readable without clipping, while preserving the >=28px TV floor at 1280x720 and above. */
+@media (max-width: 1100px), (max-height: 640px) {
   .bt-board.bt-board--v4 > .bt-band.bt-v4-strip,
   .bt-board.bt-board--v4[data-board-layer="move"] > .bt-band.bt-v4-strip {
     height: max(36px, 52 * var(--u));
-    gap: 8px;
-    padding: 0 10px;
-    font-size: clamp(14px, 1.55vw, 22px);
+    gap: 6px;
+    padding: 0 8px;
+    font-size: clamp(13px, 1.35vw, 18px);
+  }
+
+  .bt-board .bt-v4-strip > :not(.bt-v4-strip-chapter):not(.bt-v4-rail) {
+    flex: 0 0 auto;
   }
 
   .bt-board .bt-v4-strip .bt-v4-strip-chapter {
-    flex: 0 0 auto;
-    overflow: visible;
-    text-overflow: clip;
-    font-size: clamp(15px, 1.7vw, 24px);
+    flex: 0 1 auto;
+    min-width: 16ch;
+    max-width: 34ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: clamp(14px, 1.5vw, 20px);
   }
 
   .bt-v4-rail,

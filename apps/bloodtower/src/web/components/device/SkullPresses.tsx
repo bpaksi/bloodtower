@@ -39,11 +39,22 @@ export function SkullPresses({
   if (!line && !fell && actions.length === 0) return null;
   const hasDrop = actions.some((action) => action.promptId.startsWith("skull-in--"));
   const hasUndo = actions.some((action) => action.promptId.startsWith("skull-undo--"));
+  const hasExtra = actions.some(
+    (action) =>
+      action.promptId.startsWith("skull-back--") || action.promptId.startsWith("skull-stuck--"),
+  );
   const guidance = hasDrop
     ? "Drop the skull into the Tower. Only tap Already dropped if the Tower missed a skull you already dropped."
     : null;
-  const consequences =
-    hasUndo && fell
+  const consequences = hasExtra
+    ? hasUndo && fell
+      ? "Not a skull clears an extra count (no new drop is asked). A building fell permanently destroys a building that took its 4th skull."
+      : hasUndo
+        ? "Not a skull clears an extra count (no new drop is asked)."
+        : fell
+          ? "Only if a building took its 4th skull: A building fell permanently destroys it."
+          : null
+    : hasUndo && fell
       ? "Corrections only — skip these if skulls were placed normally. Not a skull undoes the last count and asks for the drop again. A building fell permanently destroys a building that took its 4th skull."
       : hasUndo
         ? "Correction only — skip this if the drop counted normally. Not a skull undoes the last count and asks for the drop again."

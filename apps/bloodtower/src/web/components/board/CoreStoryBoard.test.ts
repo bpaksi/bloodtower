@@ -1444,7 +1444,7 @@ describe("first-turn TV readability at 1024x600 (#1523)", () => {
 
   it("defines 1024x600 responsive rules, corner-aligned flourish, and softened lantern glow in board.css", () => {
     const css = readFileSync(joinPath(import.meta.dirname, "board.css"), "utf8");
-    expect(css).toContain("@media (max-width: 1280px), (max-height: 760px)");
+    expect(css).toContain("@media (max-width: 1100px), (max-height: 640px)");
     expect(css).toContain("right: calc(8 * var(--u));");
     expect(css).toContain("bottom: calc(8 * var(--u));");
     expect(css).toContain("inset: -25%;");

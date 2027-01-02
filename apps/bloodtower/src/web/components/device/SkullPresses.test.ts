@@ -52,6 +52,28 @@ describe("SkullPresses guidance and consequences (#1511)", () => {
       "A building fell permanently destroys a building that took its 4th skull",
     );
   });
+
+  it("distinguishes extra-count undo from due-skull undo so it does not promise a new drop request", () => {
+    const html = renderToStaticMarkup(
+      createElement(SkullPresses, {
+        actions: [
+          action("skull-back--2", "It’s back in the reserve"),
+          action("skull-stuck--2", "It’s stuck"),
+          action("skull-undo--2", "Not a skull"),
+        ],
+        line: "That is a skull too many. Where is it now?",
+        fell: true,
+        live: true,
+        onAct: () => {},
+        onFell: () => {},
+      }),
+    );
+    expect(html).toContain("Not a skull clears an extra count (no new drop is asked)");
+    expect(html).not.toContain("asks for the drop again");
+    expect(html).toContain(
+      "A building fell permanently destroys a building that took its 4th skull",
+    );
+  });
 });
 
 describe("FallenPicker consequence note (#1511)", () => {

@@ -182,6 +182,19 @@ export type ShellLogLine = { level: "debug"; code: string; message: string };
 /** The code of the one debug line an old `sound-unlock` event writes (DEC-903). */
 export const OLD_SOUND_UNLOCK_LOG = "old-event-ignored";
 
+/** True only while replaying a saved log so pre-#1528 `enter--<g>--<s>--<0..3>` presses still load. */
+let replayingCountedEnter = false;
+
+export const withCountedEnterReplay = <T>(fn: () => T): T => {
+  const previous = replayingCountedEnter;
+  replayingCountedEnter = true;
+  try {
+    return fn();
+  } finally {
+    replayingCountedEnter = previous;
+  }
+};
+
 const withEffects = (state: ShellState, effects: ShellStepResult["effects"]): ShellStepResult => ({
   state,
   effects,
@@ -1104,9 +1117,9 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       state.enter?.step === "choice" &&
       e.promptId === TOWER_CONNECT_PROMPT &&
       e.actionId === "tower-connect";
-    // #1528: a log from before direct empty-building Enter holds `enter--<g>--<s>--<0..3>`.
+    // #1528: during replay only, a log from before direct empty-building Enter holds `enter--<g>--<s>--<0..3>`.
     const oldCountedEnter = (() => {
-      if (e.actionId !== "enter") return false;
+      if (!replayingCountedEnter || e.actionId !== "enter") return false;
       const parts = e.promptId.split("--");
       if (parts.length !== 4 || parts[0] !== "enter" || !/^[0-3]$/.test(parts[3] ?? "")) {
         return false;

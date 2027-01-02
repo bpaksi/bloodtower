@@ -27,7 +27,9 @@ const expectInsideTv = async (page: Page, selector: string, label: string) => {
   expect(box.y + box.height, `${label} bottom edge`).toBeLessThanOrEqual(TV_1024.height + 1);
 };
 
-/** Checks the top strip, chapter non-clipping, bronze frame clearance, party rail, and corner flourish at 1024×600. */
+const LONG_CHAPTER = "Chapter 2: The Long Shadow Over the Northern Marches";
+
+/** Checks the top strip, chapter non-clipping, Moves bounds, rail text, objectives, bronze frame clearance, and corner flourish at 1024×600. */
 const expectTvChromeAt1024 = async (board: Page, phase: string) => {
   await waitForBoardAnimationsSettled(board);
   await expectInsideTv(board, "[data-hud]", `${phase} top strip`);
@@ -35,21 +37,54 @@ const expectTvChromeAt1024 = async (board: Page, phase: string) => {
   await expectInsideTv(board, '[data-rail="left"]', `${phase} party HP rail`);
   await expectInsideTv(board, "[data-board-flourish]", `${phase} corner flourish`);
 
-  const metrics = await board.evaluate(() => {
-    const strip = document.querySelector("[data-hud]")?.getBoundingClientRect();
-    const frame = document.querySelector('[data-board-frame="v4.1"]')?.getBoundingClientRect();
-    const chapter = document.querySelector("[data-chapter-title]") as HTMLElement | null;
-    const flourish = document.querySelector("[data-board-flourish]")?.getBoundingClientRect();
-    return {
-      stripBottom: strip?.bottom ?? 0,
-      frameTop: frame?.top ?? 0,
-      chapterClipped: chapter ? chapter.scrollWidth > chapter.clientWidth + 2 : true,
-      flourishRight: flourish?.right ?? 0,
-      flourishBottom: flourish?.bottom ?? 0,
-    };
-  });
+  const measure = () =>
+    board.evaluate(() => {
+      const strip = document.querySelector("[data-hud]");
+      const stripRect = strip?.getBoundingClientRect();
+      const frame = document.querySelector('[data-board-frame="v4.1"]')?.getBoundingClientRect();
+      const chapter = document.querySelector("[data-chapter-title]") as HTMLElement | null;
+      const flourish = document.querySelector("[data-board-flourish]")?.getBoundingClientRect();
+      const moves = document.querySelector("[data-moves]") as HTMLElement | null;
+      const movesRect =
+        moves && !moves.classList.contains("bt-visually-hidden")
+          ? moves.getBoundingClientRect()
+          : null;
+      const rail = document.querySelector('[data-rail="left"]');
+      const railClipped = [...(rail?.querySelectorAll("*") ?? [])].some((el) => {
+        const node = el as HTMLElement;
+        return node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 2;
+      });
+      const objectives =
+        document.querySelector("[data-objectives]")?.getBoundingClientRect() ?? null;
+      return {
+        stripRight: stripRect?.right ?? 0,
+        stripBottom: stripRect?.bottom ?? 0,
+        frameTop: frame?.top ?? 0,
+        chapterClipped: chapter ? chapter.scrollWidth > chapter.clientWidth + 2 : true,
+        movesRight: movesRect?.right ?? null,
+        railClipped,
+        objectivesBottom: objectives?.bottom ?? null,
+        flourishRight: flourish?.right ?? 0,
+        flourishBottom: flourish?.bottom ?? 0,
+      };
+    });
 
+  const metrics = await measure();
   expect(metrics.chapterClipped, `${phase}: chapter title should not be clipped`).toBe(false);
+  expect(metrics.stripRight, `${phase}: top strip stays within 1024px`).toBeLessThanOrEqual(
+    TV_1024.width + 1,
+  );
+  if (metrics.movesRight !== null) {
+    expect(metrics.movesRight, `${phase}: Moves stays within 1024px`).toBeLessThanOrEqual(
+      TV_1024.width + 1,
+    );
+  }
+  expect(metrics.railClipped, `${phase}: party HP rail text should not clip`).toBe(false);
+  if (metrics.objectivesBottom !== null) {
+    expect(metrics.objectivesBottom, `${phase}: objectives stay within 600px`).toBeLessThanOrEqual(
+      TV_1024.height + 1,
+    );
+  }
   expect(
     metrics.stripBottom,
     `${phase}: top strip should not overlap bronze frame`,
@@ -58,6 +93,29 @@ const expectTvChromeAt1024 = async (board: Page, phase: string) => {
   expect(metrics.flourishBottom, `${phase}: flourish aligned to bottom corner`).toBeGreaterThan(
     540,
   );
+
+  // Verify a long chapter title never pushes Moves or strip items off the 1024×600 TV.
+  const originalTitle = await board.evaluate((longTitle) => {
+    const el = document.querySelector("[data-chapter-title]");
+    const prev = el?.textContent ?? "";
+    if (el) el.textContent = longTitle;
+    return prev;
+  }, LONG_CHAPTER);
+  const longMetrics = await measure();
+  await board.evaluate((prev) => {
+    const el = document.querySelector("[data-chapter-title]");
+    if (el) el.textContent = prev;
+  }, originalTitle);
+  expect(
+    longMetrics.stripRight,
+    `${phase} (long title): top strip stays within 1024px`,
+  ).toBeLessThanOrEqual(TV_1024.width + 1);
+  if (longMetrics.movesRight !== null) {
+    expect(
+      longMetrics.movesRight,
+      `${phase} (long title): Moves stays within 1024px`,
+    ).toBeLessThanOrEqual(TV_1024.width + 1);
+  }
 };
 
 test("Wave 1 Block 3: 1024×600 TV readability across dawn, movement, village, and dusk + fallen-building Back (#1511, #1523, #1528)", async ({
