@@ -573,7 +573,7 @@ test.describe("CU/15 the game of chance: the Spin and the starting purse", {
       // Ten seconds of waiting: the tower receives nothing on its own.
       await holdsFor(10_000, () => expect(sequences(session.tower.sent())).toHaveLength(0), 250);
       const spin = pad.locator('button[data-prompt-id="tower-spin-starting-purse"]');
-      await expect(spin).toHaveText("Roll with the Tower’s lights");
+      await expect(spin).toHaveText("Roll for gold");
       await expect(pad.locator("main.bt-device [data-gear-panel], main.bt-device img")).toHaveCount(
         0,
       );

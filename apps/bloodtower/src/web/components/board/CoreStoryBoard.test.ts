@@ -168,9 +168,10 @@ describe("story board startup chrome", () => {
     expect(markup).toContain('data-board-mode="startup"');
     expect(markup).toContain('data-join-code="124285"');
     expect(markup).toContain("1 of 4 picked");
-    expect(markup).toContain("Open");
+    expect(markup).toContain("Empty place");
+    expect(markup).toContain("Available");
     expect(markup).toContain("Picked");
-    expect(markup).toContain('data-portrait-card="Hero B"');
+    expect(markup).toContain('data-portrait-card="Hero A"');
     expect(markup).not.toContain("Hero A — waiting");
     expect(markup).not.toContain("data-hero-place");
   });
@@ -215,7 +216,7 @@ describe("story board startup chrome", () => {
       expect(markup).toContain(">Heal<");
       expect(markup).toContain('data-held="true"');
       expect(markup).toContain(">Picked<");
-      expect(markup).toContain(">Open<");
+      expect(markup).toContain(">Available<");
     });
 
     it("EV-05: an unknown field reads unavailable, never 0", () => {

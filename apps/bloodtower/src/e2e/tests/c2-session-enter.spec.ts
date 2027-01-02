@@ -32,7 +32,7 @@ const TOWER_ROWS = [
   "Calibrate the Tower. Drop no skulls while it turns.",
   "Light one side, then tap the kingdom it faces.",
 ];
-const CONNECT = ["Select Tower", "Calibrate Tower", "Play without the Tower"];
+const CONNECT = ["Connect the Tower", "Calibrate the Tower", "Play without the Tower"];
 
 /** The Tower's list on the TV: every row in words, with where the table is on it. */
 const expectTowerList = async (board: Page, ...states: ("done" | "now" | "next")[]) => {
@@ -169,8 +169,9 @@ test("base board setup shows its steps and waits for one press", async ({ browse
     await expect(board.page.locator("[data-join-corner]")).toHaveCount(1);
     await expect
       .poll(() => bodyLabels(padA.page))
-      .toEqual(["Select Tower", "Calibrate Tower", "Play without the Tower"]);
-    await expect(bodyButtons(padA.page).nth(0)).toHaveClass(/bt-primary/);
+      .toEqual(["Use the Tower", "Calibrate the Tower", "Play without the Tower"]);
+    // Neither way to play is the suggested one (#1518).
+    await expect(bodyButtons(padA.page).nth(0)).toHaveClass(/bt-secondary/);
     await expect(bodyButtons(padA.page).nth(1)).toBeDisabled();
     await expect(bodyButtons(padA.page).nth(2)).toHaveClass(/bt-secondary/);
     for (const text of ["Continue", "Play"]) {
@@ -238,7 +239,7 @@ test("a failed connect or calibrate asks again; nothing physical happens without
     await press(pad.page, "tower-connect");
     await expect(boardMain(board.page)).toHaveAttribute("data-screen", "tower-wake");
     await expect(board.page.locator("[data-tower-progress]")).not.toBeEmpty();
-    await expect.poll(() => bodyLabels(pad.page)).toEqual(["Calibrate Tower"]);
+    await expect.poll(() => bodyLabels(pad.page)).toEqual(["Calibrate the Tower"]);
     await expectTowerList(board.page, "done", "done", "now", "next");
     await holdsFor(3000, () => expect(sentTypes(tower)).toEqual(["connect"]));
     await expect(board.page.locator("main button")).toHaveCount(0);

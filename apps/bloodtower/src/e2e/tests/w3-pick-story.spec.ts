@@ -16,7 +16,7 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain } from "./support/device.ts";
+import { act, chooseUnavailableStory, deviceMain } from "./support/device.ts";
 
 const BOARD_SIZES = [
   { width: 1024, height: 594 },
@@ -280,7 +280,7 @@ test("Pick story lists the same stories in the same order as main (C3-01 EV-03)"
       await expect(focus).toHaveAttribute("data-story-focus", "dracula", { timeout: 500 });
     }).toPass();
     await expect(focus).toHaveAttribute("data-playable", "false");
-    await act(device, "continue-pick-story-dracula", "continue");
+    await chooseUnavailableStory(device, "dracula");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(device.getByRole("button", { name: "Long", exact: true })).toHaveCount(0);
   } finally {
@@ -323,7 +323,7 @@ test("Previous and Next wrap on pick-story and do not connect", async ({ browser
       'button[data-prompt-id="continue-pick-story-dracula"][data-action-id="continue"]',
     );
     await expect(countChoose).toHaveAccessibleName("Choose The Count of Vellmoor");
-    await expect(countChoose).toBeEnabled();
+    await expect(countChoose).toBeDisabled();
     await next.click();
     await expect(board.locator("[data-story-focus]")).toHaveAttribute("data-story-focus", "test");
     await previous.click();
@@ -387,7 +387,7 @@ test("Choose on Dracula stops, and Back still chooses The Ruined Keep", async ({
       "dracula",
     );
     const before = session.tower.sent().filter((item) => item.type === "connect").length;
-    await act(device, "continue-pick-story-dracula", "continue");
+    await chooseUnavailableStory(device, "dracula");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).not.toHaveAttribute("data-screen", "game-settings");
@@ -447,7 +447,7 @@ test("Choose on Dracula stops, and Back still chooses The Ruined Keep", async ({
       'button[data-prompt-id="continue-pick-story-dracula"][data-action-id="continue"]',
     );
     await expect(countChoose).toHaveAccessibleName("Choose The Count of Vellmoor");
-    await expect(countChoose).toBeEnabled();
+    await expect(countChoose).toBeDisabled();
     await device.locator('button[data-action="story-prev"]').click();
     await expect(board.locator("[data-story-focus]")).toHaveAttribute("data-story-focus", "test");
     await act(device, "continue-pick-story-test", "continue");
@@ -469,7 +469,7 @@ test("a not-ready visit does not resume the Count", async ({ browser }, testInfo
   try {
     await reachPickStory(device, session.host.joinCode);
     await device.locator('button[data-action="story-next"]').click();
-    await act(device, "continue-pick-story-dracula", "continue");
+    await chooseUnavailableStory(device, "dracula");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
   } finally {
     await context.close();
@@ -617,7 +617,7 @@ test("Pick story waits 5 s on a cold start and after a quit; the iPad shows the 
 
     // Choosing Dracula stops on not-ready and binds nothing.
     await next.click();
-    await act(device, "continue-pick-story-dracula", "continue");
+    await chooseUnavailableStory(device, "dracula");
     await expect(deviceMain(device)).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("main")).toHaveAttribute("data-screen", "not-playable");
     await expect(board.locator("[data-setting]")).toHaveCount(0);

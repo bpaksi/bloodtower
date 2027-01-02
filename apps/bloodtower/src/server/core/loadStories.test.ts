@@ -101,7 +101,7 @@ describe("Pick story doors (C2-14, EV-03), from compiled pack-v3 packs (#952)", 
       ["test", true],
     ]);
     expect(pickStoryDoors(catalog)).toEqual([
-      { id: "dracula", title: "The Count of Vellmoor", focus: false },
+      { id: "dracula", title: "The Count of Vellmoor", focus: false, playable: false },
       { id: "test", title: "The Ruined Keep", focus: true },
     ]);
   });

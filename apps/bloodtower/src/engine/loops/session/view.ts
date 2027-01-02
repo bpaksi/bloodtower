@@ -233,6 +233,9 @@ const eventOptionLabel = (id: OptionId | undefined): string => {
 
 const START_STORY_LABEL = "Begin the story";
 
+/** The same words on first setup and on recovery, so neither hides that the drums turn (#1518). */
+const CALIBRATING_LINE = "Calibrating the Tower. Drop no skulls while it turns.";
+
 const labelFor = (state: ShellState, promptId: string, actionId: string): string => {
   if (promptId === BOARD_SET_UP_PROMPT) return "Done: the Board is ready";
   if (promptId === TOWER_LIST_DONE_PROMPT) return "Done: the Tower is ready";
@@ -304,7 +307,9 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     const story = state.stories.find((entry) => entry.card.id === id);
     return story ? `Choose ${story.card.title}` : "Choose";
   }
-  if (promptId === TOWER_SPIN_PROMPT) return "Roll with the Tower’s lights";
+  // One Roll follows the evening's mode (#1529): with the Tower in play it brings its lights, and
+  // the TV-only roll stands apart as the deliberate other way.
+  if (promptId === TOWER_SPIN_PROMPT) return "Roll for gold";
   if (actionId === SPIN_ACTION) {
     return towerSpins(state) ? "Roll on the TV only" : "Roll for gold";
   }
@@ -1534,6 +1539,7 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
     const facing = facingLine(state);
     if (facing) return facing;
     if (state.reconnect) {
+      if (state.reconnect.step === "calibrating") return CALIBRATING_LINE;
       return state.reconnect.step === "calibrate"
         ? "The Tower is awake. Calibrate it from an iPad."
         : "Calling the Tower back...";
@@ -1544,7 +1550,7 @@ const showsFor = (state: ShellState, title: string, story: ShellStory | undefine
     }
     if (step === "ready") return "The Tower is ready.";
     if (step === "calibrate") return "The Tower is awake. Calibrate it from an iPad.";
-    if (step === "calibrating") return "Calibrating the Tower...";
+    if (step === "calibrating") return CALIBRATING_LINE;
     return "Connecting the Tower...";
   }
   if (state.screen === "pick-story") return title;
@@ -2069,6 +2075,11 @@ const projectGameView = (state: ShellState, stats: GameStatsInput | null): ViewS
             : {}),
         }
       : {}),
+    // Not on Pick story, where the story on show is the one being browsed (#1515).
+    ...(story && screen !== "pick-story" && (isSetupScreen(screen) || screen === "play")
+      ? { storyContext: title }
+      : {}),
+    ...(screen === "claim-heroes" && state.heroFocus ? { heroFocus: state.heroFocus } : {}),
     help: state.sharedHelp ? { screen: state.sharedHelp.screen, by: state.sharedHelp.by } : null,
     narration: momentId ? { lineId: momentId, text: screenLevel.shows } : null,
     table: momentId ? null : buildTable(state, title),

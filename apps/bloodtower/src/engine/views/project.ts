@@ -104,6 +104,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
             ...(state.storyTitle ? { storyTitle: state.storyTitle } : {}),
           }
         : {}),
+      ...(state.heroFocus ? { heroFocus: state.heroFocus } : {}),
       ...(state.help ? { help: { screen: state.help.screen } } : {}),
       ...(state.pieceCheck ? { pieceCheck: state.pieceCheck } : {}),
       ...(state.skullCount ? { skullCount: state.skullCount } : {}),
@@ -129,6 +130,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       id: level.id.slice("door-".length),
       title: level.label,
       focus: level.shows.startsWith("In focus"),
+      ...(level.shows.split("\n").includes("Not playable yet") ? { playable: false as const } : {}),
     }));
 
   const held = state.deviceHold ?? null;
@@ -183,6 +185,7 @@ export function project(state: ViewState, audience: Audience): ProjectedView {
       : {}),
     ...(state.settingFocus ? { settingFocus: state.settingFocus } : {}),
     ...(state.help ? { help: state.help } : {}),
+    ...(state.storyContext ? { storyTitle: state.storyContext } : {}),
     ...(state.chance ? { chance: state.chance } : {}),
     ...(state.setupList ? { setupList: state.setupList } : {}),
     ...(firstMove && movesFirst ? { firstMoveHint: firstMove.ipad } : {}),

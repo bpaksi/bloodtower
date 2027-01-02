@@ -10,7 +10,7 @@ import { setupProgress } from "../../lib/startupBoard";
 import { BoardBackdrop } from "./BoardBackdrop.tsx";
 import { DialogFrame } from "./DialogFrame";
 import { GearBoardPanel } from "./GearBoardPanel.tsx";
-import { LongDie } from "./LongDie.tsx";
+import { PurseDie } from "./PurseDie.tsx";
 import { SharedHelp } from "./SharedHelp.tsx";
 
 type Chance = NonNullable<BoardView["chance"]>;
@@ -68,7 +68,7 @@ export const promptFor = (rolled: boolean, held: boolean): string =>
   held ? "" : rolled ? "Continue on an iPad." : "Roll from any iPad.";
 
 /**
- * UI-045: the starting purse on the TV (#1185). One bone die with four long sides, one for each
+ * UI-045: the starting purse on the TV (#1185). One four-sided bone die, one face for each
  * purse the rules can draw, so what the table sees has the odds the game has. The host has already
  * drawn the amount; the die only shows it. An iPad asks for the roll, and none can move on before the
  * total has been up long enough to read. The Tower's lights, if a player asks for them, are its own.
@@ -94,6 +94,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
       data-paused={view.gear?.paused ? "true" : "false"}
       data-gear-opens={view.gear?.opens ?? 0}
       data-volume={view.gear?.volume ?? undefined}
+      data-help-open={view.help ? "true" : undefined}
     >
       <BoardBackdrop towerConnected={view.gear?.towerConnected} />
       {/* @bt-visual-ignore: the join warning is an overlay on any look; it is in its own text */}
@@ -103,8 +104,12 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
         </p>
       ) : null}
       {/* @bt-visual-ignore: the gear panel is an overlay on any look */}
-      {view.gear ? <GearBoardPanel gear={view.gear} /> : null}
-      <div className="bt-startup-stage">
+      {view.gear?.panel ? (
+        <div className="bt-startup-sheet">
+          <GearBoardPanel gear={view.gear} />
+        </div>
+      ) : null}
+      <div className="bt-startup-stage" hidden={Boolean(view.gear?.panel)}>
         <DialogFrame
           className="bt-ink-in"
           id="chance"
@@ -120,7 +125,7 @@ export function ChanceSpin({ view, chance }: { view: BoardView; chance: Chance }
               {chance.title}
             </h1>
             <div className="bt-tray" style={{ "--bt-roll": `${PURSE_ROLL_MS}ms` } as CSSProperties}>
-              <LongDie sides={chance.sides} amount={chance.amount} state={state} />
+              <PurseDie sides={chance.sides} amount={chance.amount} state={state} />
             </div>
             {/* One slot in every state, so nothing on the TV jumps as the die lands. */}
             <div className="bt-purse-total" role="status">

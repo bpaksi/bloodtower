@@ -434,6 +434,10 @@ export type ViewState = {
   /** Game settings only (#1095): setting ids explicitly picked on an iPad this pass. */
   chosenSettingIds?: string[];
   storyTitle?: string;
+  /** The story being set up or played, for the iPads' task context (#1524). */
+  storyContext?: string;
+  /** Party Join only (#1514): the hero an iPad last browsed to. */
+  heroFocus?: string;
   /** The help on the TV, and the iPad that asked for it (#1180). */
   help?: SharedHelp | null;
   /** Present during play. Omitted on setup fixtures. */

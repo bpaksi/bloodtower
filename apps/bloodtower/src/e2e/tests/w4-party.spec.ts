@@ -9,7 +9,13 @@ import {
   setSoundAndKeep,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
-import { act, deviceMain, readStatus, untilScreen } from "./support/device.ts";
+import {
+  act,
+  chooseUnavailableStory,
+  deviceMain,
+  readStatus,
+  untilScreen,
+} from "./support/device.ts";
 
 const HEROES = ["hero-a", "hero-b", "hero-c", "hero-d", "hero-e", "hero-f"] as const;
 const NAMES = ["Halden", "Tilda", "Silas", "Fenn", "Calder", "Rhian"] as const;
@@ -366,17 +372,15 @@ test(
       for (const heroId of ["hero-c", "hero-d", "hero-e", "hero-f"]) {
         const row = frame.locator(`[data-hero="${heroId}"]`);
         await expect(row).toHaveAttribute("data-held", "false");
-        await expect(row.getByText("Open", { exact: true })).toBeVisible();
+        await expect(row.getByText("Picked", { exact: true })).toHaveCount(0);
       }
-      // CU/08 + #1097: TV shows portrait carousel and every pool hero's class, fight, HP, and ability.
+      // #1526: one large hero, and every pool hero's class, fight, HP, and ability still read out.
       const cardA = frame.locator('[data-hero="hero-a"]');
       await expect(cardA.locator("[data-card-class]")).toHaveText("Fighter");
       await expect(cardA.locator("[data-card-fight]")).toHaveText("Fight 3");
       await expect(cardA.locator("[data-card-hp]")).toHaveText("Hit points 12");
       await expect(cardA.locator("[data-card-line]")).not.toHaveText("");
-      await expect(
-        frame.locator("[data-hero-carousel] [data-portrait-frame]").first(),
-      ).toBeVisible();
+      await expect(frame.locator("[data-hero-focus] [data-portrait-frame]").first()).toBeVisible();
       await expect(frame.locator("[data-hero] [data-card-line]")).toHaveCount(HEROES.length);
       await expect(frame.getByText(/waiting for a hero/i)).toHaveCount(0);
       await expect(frame.locator("[data-hero]").first()).not.toHaveAttribute("role", "button");
@@ -634,8 +638,8 @@ test(
       });
       await expect(
         page.locator('button[data-prompt-id="continue-pick-story-dracula"]'),
-      ).toBeEnabled();
-      await act(page, "continue-pick-story-dracula", "continue");
+      ).toBeDisabled();
+      await chooseUnavailableStory(page, "dracula");
       await expect(deviceMain(page)).toHaveAttribute("data-screen", "not-playable");
       await expect(page.locator("[data-setting]")).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Not playable yet");

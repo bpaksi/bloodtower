@@ -33,6 +33,7 @@ export function ChromeBar({
   help,
   deviceId,
   initialMenuOpen = false,
+  menuAsked = 0,
 }: {
   live: boolean;
   back?: Offer;
@@ -51,6 +52,8 @@ export function ChromeBar({
   deviceId?: string | undefined;
   /** Tests open the dialog without a click. */
   initialMenuOpen?: boolean;
+  /** Each rise opens the Menu: a panel's "All settings" (#1525). */
+  menuAsked?: number;
 }) {
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [confirmQuit, setConfirmQuit] = useState(false);
@@ -65,6 +68,10 @@ export function ChromeBar({
     abandonOffered: abandon !== undefined,
   };
   const rows = gearRows(context);
+
+  useEffect(() => {
+    if (menuAsked > 0) setMenuOpen(true);
+  }, [menuAsked]);
 
   const openHelp = () => {
     closing.current = false;

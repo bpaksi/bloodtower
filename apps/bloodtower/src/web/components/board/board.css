@@ -2680,77 +2680,6 @@
   padding-bottom: 8px;
 }
 
-/* Party lists every hunter plus a larger join QR. Keep that stack inside the TV. */
-.bt-board[data-screen="claim-heroes"] .bt-startup-title {
-  margin-bottom: 0.1rem;
-  font-size: clamp(2rem, 3.2vw, 3rem);
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-qr-lg {
-  width: min(100%, calc(16.5rem * var(--bt-art-scale, 1)));
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-startup-join {
-  margin-top: 0.25rem;
-  gap: 0.2rem;
-}
-
-/* The pool is six heroes (W4). One row of cards, so the join QR keeps its size (CU/08, EV-06). */
-.bt-board[data-screen="claim-heroes"] .bt-hunter-roster {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  margin-top: 0.35rem;
-  gap: 0.3rem 1rem;
-}
-
-.bt-board[data-screen="claim-heroes"] [data-portrait-frame] {
-  height: 3.25rem;
-  width: 2.75rem;
-}
-
-/* #1097: TV portrait carousel on claim-heroes — large centered portrait with bio and claimed state below. */
-.bt-board[data-screen="claim-heroes"] .bt-hero-carousel {
-  margin-top: 0.25rem;
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus {
-  padding-block: 0.5rem;
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-focus [data-portrait-frame] {
-  height: clamp(6.5rem, 15vh, 9.5rem);
-  width: clamp(5.25rem, 12vh, 7.6rem);
-  margin: 0 auto 0.3rem;
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-carousel-peek [data-portrait-frame] {
-  height: clamp(3.75rem, 9vh, 5.25rem);
-  width: clamp(3rem, 7.2vh, 4.2rem);
-  margin: 0 auto 0.25rem;
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-roster-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.3rem 0.75rem;
-  margin-top: 0.3rem;
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.35rem;
-  padding: 0.2rem 0.65rem;
-  border-radius: 999px;
-  border: 1px solid rgb(138 104 40 / 0.45);
-  font-size: clamp(0.85rem, 1.1vw, 1rem);
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-hero-roster-pill[data-held="true"] {
-  border-color: var(--bt-candle, #c9a85a);
-  background: rgb(201 168 90 / 0.16);
-}
-
 .bt-board[data-board-mode="startup"] .bt-carousel-plate {
   margin-block: 6px;
 }
@@ -3027,11 +2956,6 @@
 
 .bt-board .bt-dialog-frame .bt-tower-still {
   width: min(100%, calc(28rem * var(--bt-art-scale)));
-}
-
-.bt-board[data-screen="claim-heroes"] .bt-dialog-frame [data-portrait-frame] {
-  height: calc(3.25rem * var(--bt-art-scale));
-  width: calc(2.75rem * var(--bt-art-scale));
 }
 
 .bt-board .bt-dialog-frame .bt-carousel {
@@ -4830,26 +4754,6 @@
   text-shadow: 0 1px 5px #000;
   font-size: clamp(1.25rem, 2.2vw, 2.6rem);
 }
-.bt-board[data-screen="claim-heroes"] [data-startup-panel] {
-  display: grid;
-  grid-template-columns: 1fr;
-  justify-items: center;
-  align-items: center;
-}
-.bt-board[data-screen="claim-heroes"] .bt-hunter-roster {
-  grid-column: 1 / -1;
-  margin-top: 0.45rem;
-  gap: 0.35rem 0.75rem;
-}
-.bt-board[data-screen="claim-heroes"] [data-portrait-card] {
-  flex-direction: column;
-  gap: 0.4vh;
-}
-.bt-board[data-screen="claim-heroes"] .bt-dialog-frame [data-portrait-frame] {
-  width: calc(min(9vw, 14vh, 8rem) * var(--bt-art-scale));
-  height: calc(min(11vw, 17vh, 10rem) * var(--bt-art-scale));
-  border-color: #805a30;
-}
 .bt-hero-card [data-portrait-card] > span:last-child {
   font: 700 clamp(1.1rem, 1.9vw, 2rem) var(--bt-font-title);
 }
@@ -5167,7 +5071,7 @@
  * hundredth of its height. The roll's last tenth is stillness: the die is down before the total shows.
  */
 .bt-tray {
-  --bt-die-u: calc(min(12.5vh, 8.5rem) / 100);
+  --bt-die-h: min(34vh, 22rem);
   position: relative;
   display: grid;
   height: min(40vh, 28rem);
@@ -5183,87 +5087,61 @@
 
 .bt-die-throw {
   position: relative;
-  width: calc(240 * var(--bt-die-u));
-  height: calc(100 * var(--bt-die-u));
-  perspective: 1400px;
+  width: calc(var(--bt-die-h) * 200 / 184);
+  height: var(--bt-die-h);
 }
 
 .bt-die-lift,
 .bt-die {
   position: absolute;
   inset: 0;
-  transform-style: preserve-3d;
-}
-
-/* The table looks down at the tray: the side at rest faces it, with a little of the end showing. */
-.bt-die-lift {
-  transform: rotateX(-14deg) rotateY(-13deg) rotateZ(-3deg);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
 .bt-die {
-  transform: rotateX(var(--bt-die-rest));
+  transform-origin: 50% 66%;
 }
 
-.bt-die-side,
-.bt-die-end {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  border: 2px solid #8a6f47;
-  background:
-    radial-gradient(ellipse at 50% 45%, rgb(255 250 232 / 0.9), transparent 72%), var(--bt-grain),
-    #dcc794;
-  backface-visibility: hidden;
+.bt-die-face {
+  fill: #e6d3a1;
+  stroke: #6f5531;
+  stroke-width: 3;
+  stroke-linejoin: round;
 }
 
-.bt-die-side {
-  inset: 0;
-  border-radius: calc(7 * var(--bt-die-u));
-  transform: rotateX(calc(var(--bt-die-at) * var(--bt-die-step) * -1))
-    translateZ(calc(var(--bt-die-depth) * var(--bt-die-u)));
+.bt-die-face--dim {
+  fill: #b99d66;
 }
 
-.bt-die-side i {
-  color: #3a1410;
+.bt-die text {
+  fill: #3a1410;
   font-family: var(--bt-font-title);
-  font-size: calc(78 * var(--bt-die-u));
-  font-style: normal;
   font-weight: 700;
-  line-height: 1.25;
-  text-shadow: 0 2px 0 rgb(255 250 232 / 0.8);
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 
-.bt-die-end {
-  top: 0;
-  left: calc(70 * var(--bt-die-u));
-  width: calc(100 * var(--bt-die-u));
-  height: calc(100 * var(--bt-die-u));
-  background-color: #b99d66;
+.bt-die-top {
+  font-size: 34px;
 }
 
-.bt-die-end[data-end="left"] {
-  transform: rotateY(-90deg) translateZ(calc(120 * var(--bt-die-u)));
-}
-
-.bt-die-end[data-end="right"] {
-  transform: rotateY(90deg) translateZ(calc(120 * var(--bt-die-u)));
+.bt-die-low {
+  font-size: 22px;
+  opacity: 0.65;
 }
 
 .bt-die-shadow {
   position: absolute;
-  inset: 84% -4% -36%;
+  inset: 82% -8% -12%;
   border-radius: 50%;
   background: radial-gradient(ellipse, rgb(0 0 0 / 0.8), transparent 70%);
 }
 
-/* Waiting: it hangs over the tray and turns, so the table sees all it could be. */
+/* Waiting: it rocks on its base, ready to be thrown. */
 .bt-die-throw[data-die="waiting"] .bt-die {
-  animation: bt-die-turn 14s linear infinite;
-}
-
-.bt-die-throw[data-die="waiting"] .bt-die-shadow {
-  opacity: 0.5;
+  animation: bt-die-rock 3.6s ease-in-out infinite;
 }
 
 .bt-die-throw[data-die="rolling"] .bt-die-lift {
@@ -5274,56 +5152,57 @@
   animation: bt-die-tumble var(--bt-roll) cubic-bezier(0.16, 0.55, 0.3, 1) both;
 }
 
-@keyframes bt-die-turn {
-  from {
-    transform: rotateX(0deg);
+@keyframes bt-die-rock {
+  0%,
+  100% {
+    transform: rotate(-4deg);
   }
-  to {
-    transform: rotateX(360deg);
+  50% {
+    transform: rotate(4deg);
   }
 }
 
 @keyframes bt-die-tumble {
   0% {
-    transform: rotateX(calc(var(--bt-die-rest) - 1980deg));
+    transform: rotate(-1440deg);
   }
   90%,
   100% {
-    transform: rotateX(var(--bt-die-rest));
+    transform: rotate(0deg);
   }
 }
 
 @keyframes bt-die-fall {
   0% {
-    transform: translate3d(38%, -190%, -500px) rotateX(-14deg) rotateY(38deg) rotateZ(24deg);
+    transform: translate(70%, -120%) scale(0.7);
     animation-timing-function: ease-in;
   }
   13% {
-    transform: translate3d(28%, 34%, -240px) rotateX(-14deg) rotateY(22deg) rotateZ(12deg);
+    transform: translate(45%, 6%);
     animation-timing-function: ease-out;
   }
-  22% {
-    transform: translate3d(20%, -52%, -130px) rotateX(-14deg) rotateY(6deg) rotateZ(-14deg);
+  25% {
+    transform: translate(30%, -45%);
     animation-timing-function: ease-in;
   }
-  31% {
-    transform: translate3d(12%, 22%, -60px) rotateX(-14deg) rotateY(-8deg) rotateZ(6deg);
+  38% {
+    transform: translate(14%, 6%);
     animation-timing-function: ease-out;
-  }
-  42% {
-    transform: translate3d(6%, -22%, -20px) rotateX(-14deg) rotateY(-20deg) rotateZ(-9deg);
-    animation-timing-function: ease-in;
   }
   52% {
-    transform: translate3d(3%, 8%, 0) rotateX(-14deg) rotateY(-10deg) rotateZ(2deg);
+    transform: translate(2%, -20%);
+    animation-timing-function: ease-in;
+  }
+  66% {
+    transform: translate(-6%, 4%);
     animation-timing-function: ease-out;
   }
-  76% {
-    transform: translate3d(1%, 2%, 0) rotateX(-14deg) rotateY(-15deg) rotateZ(-5deg);
+  78% {
+    transform: translate(-3%, -6%);
   }
   90%,
   100% {
-    transform: rotateX(-14deg) rotateY(-13deg) rotateZ(-3deg);
+    transform: translate(0, 0);
   }
 }
 
@@ -5444,4 +5323,262 @@
   width: auto;
   margin: 0 auto 0.5rem;
   object-fit: contain;
+}
+
+/*
+ * #1513: a Menu panel takes the TV over. The dialog, its status line and the join QR are not drawn
+ * while it is open, so nothing competes with it.
+ */
+.bt-startup-sheet {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  width: min(70rem, 94vw);
+  min-height: 0;
+  margin-inline: auto;
+}
+
+.bt-startup-sheet > [data-panel] {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow: hidden;
+  padding: clamp(1rem, 3vh, 2.5rem) clamp(1.5rem, 3vw, 3.5rem);
+  border: 3px double var(--bt-candle);
+  background: var(--bt-grain), #1a1310;
+  color: var(--bt-bone);
+  font-size: clamp(1.15rem, 2.9vh, 2rem);
+  line-height: 1.3;
+  text-align: center;
+}
+
+.bt-startup-sheet h2 {
+  margin: 0 0 0.3em;
+  color: var(--bt-candle);
+  font-family: var(--bt-font-title);
+  font-size: 1.5em;
+  line-height: 1.25;
+}
+
+.bt-startup-sheet :is(p, h3) {
+  margin: 0.3em 0;
+}
+
+.bt-startup-sheet :is(ul, ol) {
+  margin: 0.4em auto;
+  padding-left: 1.4em;
+  text-align: left;
+}
+
+.bt-startup-sheet [data-qr] > svg,
+.bt-startup-sheet [data-qr] > canvas,
+.bt-startup-sheet [data-qr] > img {
+  width: min(16rem, 34vh);
+  height: auto;
+  margin-inline: auto;
+}
+
+/* #1522: Help takes the status line's place at the foot, and the dialog keeps clear above it. */
+.bt-board[data-board-mode="startup"][data-help-open] .bt-next {
+  display: none;
+}
+
+.bt-board[data-board-mode="startup"][data-help-open] > .bt-shared-help {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  padding-block: clamp(0.5rem, 2vh, 1.25rem);
+}
+
+.bt-board[data-board-mode="startup"][data-help-open] .bt-shared-help p {
+  font-size: clamp(1.15rem, 3vh, 2.75rem);
+}
+
+.bt-board[data-board-mode="startup"][data-help-open] .bt-shared-help-mark {
+  width: clamp(2.5rem, 7vh, 4.5rem);
+  height: clamp(2.5rem, 7vh, 4.5rem);
+  font-size: clamp(1.5rem, 4vh, 2.75rem);
+}
+
+/* #1522: the dialog and its status rules stop short of the join QR's corner. */
+.bt-board[data-board-mode="startup"][data-corner-join] .bt-startup-stage {
+  --bt-corner-room: calc(clamp(4.5rem, 7vw, 7.5rem) + clamp(1.25rem, 3vw, 3rem) + 0.75rem);
+  max-width: calc(100vw - 2 * var(--bt-corner-room));
+  --bt-dialog-w: min(62rem, calc(100vw - 2 * var(--bt-corner-room)));
+}
+
+.bt-board[data-screen="claim-heroes"] .bt-startup-title {
+  margin-block: 0;
+  font-size: clamp(1.75rem, 3.2vw, 3rem);
+}
+
+/* #1526: one hero large, or the chosen party side by side. */
+.bt-party-stage {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.75rem, 2vw, 2.5rem);
+  width: 100%;
+  margin-top: 0.4rem;
+}
+
+.bt-party-hero {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.75rem, 1.6vw, 1.75rem);
+  min-width: 0;
+  color: var(--bt-iron-gall);
+  text-align: left;
+}
+
+.bt-party-stage:not([data-count="1"]) .bt-party-hero {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  text-align: center;
+}
+
+.bt-board .bt-party-hero [data-portrait-frame] {
+  width: min(14vw, 23vh, 18rem);
+  height: min(17vw, 28vh, 22rem);
+}
+
+.bt-board .bt-party-stage:not([data-count="1"]) [data-portrait-frame] {
+  width: min(9vw, 15vh, 11rem);
+  height: min(11vw, 18vh, 13rem);
+}
+
+.bt-party-hero h2,
+.bt-party-hero p {
+  margin: 0;
+}
+
+.bt-party-hero h2 {
+  font-family: var(--bt-font-title);
+  font-size: clamp(1.75rem, 3vw, 3.25rem);
+  line-height: 1.25;
+}
+
+.bt-party-hero p {
+  font-size: clamp(1.15rem, 1.8vw, 2rem);
+  line-height: 1.3;
+}
+
+.bt-party-stage:not([data-count="1"]) .bt-party-hero p {
+  font-size: clamp(0.95rem, 1.3vw, 1.5rem);
+  line-height: 1.2;
+}
+
+.bt-party-stage .bt-claim-state {
+  text-align: inherit;
+}
+
+.bt-party-places {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.4rem;
+  color: var(--bt-iron-gall);
+  font-size: clamp(1rem, 1.3vw, 1.4rem);
+}
+
+.bt-party-places ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bt-party-label {
+  margin: 0;
+  font-family: var(--bt-font-label);
+  letter-spacing: 0.12em;
+}
+
+.bt-party-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.1rem 0.7rem;
+  border: 2px solid var(--bt-candle);
+  background: rgb(201 168 90 / 0.22);
+}
+
+.bt-party-name .bt-claim-state {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.bt-party-name[data-party-empty] {
+  border-style: dashed;
+  background: transparent;
+  font-style: italic;
+}
+
+.bt-party-rest {
+  font-size: clamp(0.9rem, 1.1vw, 1.2rem);
+}
+
+.bt-party-rest .bt-party-name {
+  border-width: 1px;
+  background: transparent;
+}
+
+/* #1527: what goes on the table beside what stays in the box. */
+.bt-board[data-board-mode="startup"][data-list="game"] .bt-startup-stage {
+  width: min(88rem, 94vw);
+  --bt-dialog-w: min(88rem, 94vw);
+}
+
+.bt-setup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: clamp(1rem, 2.4vw, 3rem);
+  align-items: start;
+  margin-top: 0.3em;
+}
+
+.bt-setup-columns h2 {
+  margin: 0;
+  color: var(--bt-blood);
+  font-family: var(--bt-font-label);
+  font-size: clamp(1.15rem, 1.6vw, 2rem);
+  letter-spacing: 0.12em;
+  text-align: left;
+}
+
+.bt-setup-columns .bt-setup-list {
+  margin-top: 0.25em;
+  gap: 0.4em;
+}
+
+.bt-setup-columns [data-setup-box] {
+  padding-left: clamp(0.75rem, 1.6vw, 2rem);
+  border-left: 3px double var(--bt-iron-gall);
+}
+
+.bt-setup-columns [data-setup-box] ul {
+  display: grid;
+  gap: 0.25em;
+  margin: 0.25em 0 0;
+  padding: 0;
+  color: var(--bt-iron-gall);
+  font-family: var(--bt-font-body);
+  font-size: clamp(1.15rem, 1.6vw, 2rem);
+  line-height: 1.25;
+  text-align: left;
+  list-style: none;
+}
+
+.bt-setup-columns [data-box-item]::before {
+  content: "✕ ";
+  color: var(--bt-blood);
 }

@@ -18,6 +18,23 @@ const TITLE: Record<string, string> = {
   "check-the-board": "Check the Board",
 };
 
+/** What the iPad's panel is for, in the TV's words (#1525). Panels with their own say none here. */
+const ABOUT: Record<string, string> = {
+  "current-party": "Who is at the table, with each hero’s hit points, gold and items.",
+  "game-board-setup": "How the Board is laid out for this game.",
+  "look-up": "Rules and cards. Choose one on the iPad and read it here.",
+  "change-who-holds-whom": "Which iPad speaks for each hero. Choose on the iPad.",
+  "join-another-ipad": "Scan this code with the other iPad’s camera.",
+  tower: "The Tower’s connection. The iPad asks before anything happens.",
+  split: "Who travels apart from tomorrow. Nothing moves now.",
+  items: "Choose a hero, then what to use, on the iPad.",
+};
+
+export const gearTitle = (gear: GearView): string => {
+  const panel = gear.panel ?? "";
+  return panel === "split" && gear.partySplit ? "Rejoin party" : (TITLE[panel] ?? panel);
+};
+
 const count = (value: number | "unavailable"): string => String(value);
 
 /**
@@ -92,12 +109,20 @@ function BoardCheckPanel({ check }: { check: NonNullable<GearView["boardCheck"]>
 /** Display only. The iPad presses; this panel never has a button. */
 export function GearBoardPanel({ gear }: { gear: GearView }) {
   if (!gear.panel) return null;
-  const title =
-    gear.panel === "split" && gear.partySplit ? "Rejoin party" : (TITLE[gear.panel] ?? gear.panel);
+  const title = gearTitle(gear);
+  const about = ABOUT[gear.panel];
   return (
     <section data-panel={gear.panel} data-piece-checks={gear.pieceChecks} data-volume={gear.volume}>
       <p>Game paused.</p>
       <h2>{title}</h2>
+      {about ? <p data-panel-about="">{about}</p> : null}
+      {gear.panel === "game-board-setup" && gear.setupSteps.length === 0 ? (
+        <p data-panel-empty="">The setup steps come with the story. Choose a story first.</p>
+      ) : null}
+      {(gear.panel === "current-party" || gear.panel === "change-who-holds-whom") &&
+      gear.party.length === 0 ? (
+        <p data-panel-empty="">No heroes are picked yet.</p>
+      ) : null}
       {gear.panel === "tower" ? (
         <p data-tower-state={gear.towerConnected ? "in-play" : "without"}>
           {gear.towerConnected ? "tower: in play" : "without the tower"}

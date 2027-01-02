@@ -293,7 +293,7 @@ describe("the setup lists and the first move on the iPad (#1115, #1168)", () => 
 });
 
 describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
-  it("#1093 renders Select Tower, Calibrate Tower, and Play without the Tower in one place", () => {
+  it("#1518 offers Use the Tower apart from Play without the Tower, and names each step once", () => {
     const choiceView = deviceViewPayloadSchema.parse({
       deviceId: "device-1",
       screen: "tower-choice",
@@ -310,9 +310,10 @@ describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
       ],
     });
     const markup = html(choiceView);
-    expect(markup).toContain("Select Tower");
-    expect(markup).toContain("Calibrate Tower");
+    expect(markup).toContain(">Use the Tower</button>");
+    expect(markup).toContain("Calibrate the Tower");
     expect(markup).toContain("Play without the Tower");
+    expect(markup).not.toContain("Select Tower");
     expect(markup).toContain('data-tower-step="calibrate-pending"');
 
     const calView = deviceViewPayloadSchema.parse({
@@ -330,7 +331,8 @@ describe("startup flow fixes (#1093, #1094, #1095, #1097)", () => {
       ],
     });
     const calMarkup = html(calView);
-    expect(calMarkup).toContain("Calibrate Tower");
+    expect(calMarkup).toContain("Calibrate the Tower");
+    expect(calMarkup).toContain("data-no-skulls");
     expect(calMarkup).not.toContain('data-tower-step="calibrate-pending"');
   });
 

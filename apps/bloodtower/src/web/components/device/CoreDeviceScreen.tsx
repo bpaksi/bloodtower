@@ -14,6 +14,7 @@ import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
 import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import type { WakeStatus } from "../../lib/wakeLock.ts";
+import { gearTitle } from "../board/GearBoardPanel.tsx";
 import { VOTE_COPY } from "../board/OutcomeVote.tsx";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
@@ -25,6 +26,7 @@ import { EventChoices, eventSceneFor, isEventChoice, isFightEvent } from "./Even
 import { FallenPicker } from "./FallenPicker.tsx";
 import { FortressPicker, fortressSceneFor, isFortressButton } from "./FortressPicker.tsx";
 import { helpScreenFor, type MenuContext } from "./gearMenu.ts";
+import { HeroCarousel, HeroPick } from "./HeroCarousel.tsx";
 import { FallenNote, PlaceMenu } from "./PlaceMenu.tsx";
 import { EndTick, RewardTaker, showsBattleEnd, showsRewardTaker } from "./RewardTaker.tsx";
 import { battleHelpFor, battleSceneFor, isBattleButton, RoundPicker } from "./RoundPicker.tsx";
@@ -69,6 +71,19 @@ export const DEVICE_SCREEN = defineScreen({
   variants: DEVICE_VISUAL_STATES,
   source: "apps/bloodtower/src/web/components/device/CoreDeviceScreen.tsx",
 });
+
+/** Before the table is set: these screens carry the night's name (#1524). */
+const OPENING_SCREENS = new Set<string>([
+  "table-join",
+  "base-board",
+  "tower-choice",
+  "tower-wake",
+  "pick-story",
+]);
+const TOWER_SCREENS = new Set<string>(["tower-choice", "tower-wake"]);
+const TOWER_READY_LINE = "The Tower is ready.";
+const PHASE_MARK = { done: "✓", now: "→", next: "·" } as const;
+const PHASE_WORD = { done: "Done", now: "Now", next: "Later" } as const;
 
 /** The starting purse on an iPad (#1185). It never tells the total before the TV has. */
 const purseState = (chance: NonNullable<DeviceView["chance"]>) =>
@@ -413,10 +428,13 @@ function GearDevicePanel({
   gear,
   live,
   onAct,
+  onMenu,
 }: {
   gear: GearView;
   live: boolean;
   onAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
+  /** Back to the Menu's groups: closes this panel and opens the Menu again (#1525). */
+  onMenu: () => void;
 }) {
   const [fixPick, setFixPick] = useState<FixPick>({ open: false, heroId: "", spaceId: "" });
   if (gear.panel === "split") return <SplitDevicePanel gear={gear} live={live} onAct={onAct} />;
@@ -605,6 +623,21 @@ function GearDevicePanel({
           }}
         >
           {gear.panel === "check-the-board" ? "Close" : "Done"}
+        </button>
+      )}
+      {/* A lost Tower asks for an answer here, so nothing leads away from it. */}
+      {gear.panel === "tower" ? null : (
+        <button
+          type="button"
+          className="bt-ghost mt-3"
+          data-gear-menu=""
+          disabled={!live}
+          onClick={() => {
+            send("done");
+            onMenu();
+          }}
+        >
+          All settings
         </button>
       )}
     </section>
@@ -1077,49 +1110,6 @@ const pickHelp = (left: number, party: number, mine: number): string => {
   return "The party is ready.";
 };
 
-/** One hero's pick button. A button that can do nothing says why instead of only greying out. */
-function HeroPick({
-  hero,
-  live,
-  partyFull,
-  canSwap,
-  onHold,
-}: {
-  hero: DeviceView["heroes"][number];
-  live: boolean;
-  partyFull: boolean;
-  canSwap: boolean;
-  onHold: (heroId: string, action: "take" | "release" | "swap") => void;
-}) {
-  const yours = hero.claim === "yours";
-  const taken = hero.claim === "taken";
-  const swap = !yours && !taken && partyFull && canSwap;
-  const action = yours ? "release" : swap ? "swap" : "take";
-  const label = yours
-    ? `Deselect ${hero.name}`
-    : taken
-      ? `${hero.name} is taken`
-      : swap
-        ? `Switch to ${hero.name}`
-        : `Pick ${hero.name}`;
-  return (
-    <button
-      type="button"
-      className={taken ? "bt-ghost bt-claim-taken mt-2" : "bt-secondary mt-2"}
-      data-hunter={hero.id}
-      data-action="take"
-      data-hold={action}
-      data-claim={hero.claim ?? "open"}
-      data-selected={yours ? "true" : "false"}
-      aria-pressed={yours}
-      disabled={!live || taken || (partyFull && !yours && !swap)}
-      onClick={() => onHold(hero.id, action)}
-    >
-      {label}
-    </button>
-  );
-}
-
 /** v2 device UI: text and icon controls. Place stills stay on the Story board. */
 export function CoreDeviceScreen({
   live: connected,
@@ -1173,6 +1163,8 @@ export function CoreDeviceScreen({
   if (heroIndex !== 0 && view.screen !== "claim-heroes") {
     setHeroIndex(0);
   }
+  /** Rises each time a gear panel asks for the Menu again. */
+  const [menuAsked, setMenuAsked] = useState(0);
   const volumes = view.actions.filter((action) => action.actionId === "volume-play");
   const keep = view.actions.find((action) => action.actionId === "volume-keep");
   const tryAnother = view.actions.find((action) => action.actionId === "volume-again");
@@ -1239,8 +1231,13 @@ export function CoreDeviceScreen({
     actions.find((action) => action.promptId === "menu-quit") ??
     actions.find((action) => action.actionId === "quit-story");
   const abandon = actions.find((action) => action.promptId === "menu-abandon" && action.open);
+  // Party Join and the starting purse keep their next press beside the task (#1526, #1529), and
+  // Pick story keeps Choose under the story it names (#1515).
+  const nextWithTask =
+    view.screen === "claim-heroes" || view.screen === "pick-story" || Boolean(view.chance);
   const isPinned = (action: OfferedAction) =>
-    action.actionId === "continue" || action.label.trim().toLowerCase() === "cancel";
+    (action.actionId === "continue" && !nextWithTask) ||
+    action.label.trim().toLowerCase() === "cancel";
   const settingsList = view.settings ?? [];
   const pagedSettings = view.screen === "game-settings" && settingsList.length > 0;
   const settingsContinue = pagedSettings
@@ -1264,7 +1261,13 @@ export function CoreDeviceScreen({
   const mapExtras = mapActions.filter(
     (action) => action.actionId !== "walk" && !asksSkulls(action),
   );
-  const scrolling = body.filter((action) => !isPinned(action) && !inMoveMap(action));
+  const claimContinue =
+    view.screen === "claim-heroes"
+      ? body.find((action) => action.actionId === "continue")
+      : undefined;
+  const scrolling = body.filter(
+    (action) => !isPinned(action) && !inMoveMap(action) && action !== claimContinue,
+  );
   // The disconnect pause picks as the Pick screen does (DEC-953); its line is "N of N picked",
   // the tower-lost pause's is not (DEC-301).
   const picking =
@@ -1275,14 +1278,6 @@ export function CoreDeviceScreen({
   const party = pickMatch ? Number(pickMatch[2]) : 0;
   const partyFull = pickMatch != null && party > 0 && seated >= party;
   const towerRoll = body.find((action) => action.promptId.startsWith("tower-spin-"));
-  const towerActionLabel = (action: OfferedAction): string => {
-    if (action.promptId === "tower-connect") return "Select Tower";
-    if (action.promptId === "tower-calibrate" && action.actionId === "tower-calibrate") {
-      return "Calibrate Tower";
-    }
-    if (action.actionId === "play-without-tower") return "Play without the Tower";
-    return action.label;
-  };
   const renderAction = (action: OfferedAction) => {
     const icon = action.actionId === "walk" ? "" : iconFor(action.actionId);
     // #1192: a space with a quest on it says which, on the way there and at its door.
@@ -1295,10 +1290,13 @@ export function CoreDeviceScreen({
     );
     // The facing question: its answers lead, and lighting the side leads while it has none.
     const answered = body.some((row) => /^tower-facing-(?!light)/.test(row.promptId));
+    // The evening's question is two choices of equal weight: neither looks already chosen (#1518).
     const primary = connectChoice
-      ? action.actionId !== "play-without-tower" &&
+      ? view.screen !== "tower-choice" &&
+        action.actionId !== "play-without-tower" &&
         !(action.actionId === "tower-light-side" && answered)
       : action.promptId !== OPENING_SKIP_PROMPT &&
+        !(picking && action.actionId === "continue" && !partyFull) &&
         // With the Tower on the table its roll leads; the TV's own stands beside it, as good.
         !(towerRoll && action.actionId === "spin" && action.promptId !== towerRoll.promptId);
     return (
@@ -1318,7 +1316,7 @@ export function CoreDeviceScreen({
             {icon}
           </span>
         ) : null}
-        {towerActionLabel(action)}
+        {action.label}
         {lead ? (
           <span className="bt-lead-name" data-lead={lead.questId}>
             {lead.name}
@@ -1332,6 +1330,15 @@ export function CoreDeviceScreen({
     view.screen === "play" && body.some((action) => action.promptId === OPENING_SKIP_PROMPT);
   const pickParty = view.screen === "claim-heroes";
   const mine = view.heroes.filter((hero) => hero.claim === "yours").length;
+  /** Browse to a hero here, and have the TV show the same one (#1514). Nothing is claimed. */
+  const browseHero = (index: number) => {
+    setHeroIndex(index);
+    const hero = view.heroes[index];
+    if (hero) onAct("focus-setting", "focus", { settingId: hero.id });
+  };
+  const focusedDoor = view.screen === "pick-story" ? view.doors?.find((door) => door.focus) : null;
+  const storyBlocked = focusedDoor?.playable === false;
+  const pickingStory = view.screen === "pick-story";
   // The starting-purse step offers Spin first, then Continue (CU/15): either names the step.
   const setupPrompt = view.actions.find(
     (action) =>
@@ -1351,6 +1358,10 @@ export function CoreDeviceScreen({
   // The list is whole on the TV. An iPad says to follow it, or names the Tower's row (DEC-1010).
   const towerRow =
     setupList?.id === "tower" ? setupList.rows.findLast((row) => row.state === "now") : undefined;
+  const towerScreen = TOWER_SCREENS.has(view.screen);
+  const calibrating =
+    towerScreen && (/calibrat/i.test(view.shows) || /^Calibrate/.test(towerRow?.text ?? ""));
+  const allSet = towerScreen && view.shows === TOWER_READY_LINE;
   const listLine = !setupList
     ? null
     : setupList.id !== "tower"
@@ -1583,32 +1594,55 @@ export function CoreDeviceScreen({
       data-volume={view.gear?.volume ?? undefined}
     >
       <div className="bt-scroll">
+        {OPENING_SCREENS.has(view.screen) && !panel ? (
+          <p className="bt-brand" data-brand="">
+            Blood Tower
+          </p>
+        ) : null}
         <div
           className="bt-kicker"
           data-step-context
           hidden={ownHead || Boolean(outcome) || view.screen === "game-settings"}
         >
-          {STEP_CONTEXT[view.screen] ?? view.screen}
+          {panel ? "Settings" : (STEP_CONTEXT[view.screen] ?? view.screen)}
+          {/* @bt-visual-ignore: in play the story's name shares this line, costing no height (#1524) */}
+          {view.screen === "play" && view.storyTitle && !panel ? (
+            <span data-story-context=""> · {view.storyTitle}</span>
+          ) : null}
         </div>
         <h1
           className="text-2xl font-semibold text-[var(--bt-accent)]"
-          hidden={ownHead || Boolean(outcome)}
+          hidden={!panel && (ownHead || Boolean(outcome))}
         >
-          {onStats
-            ? view.shows
-            : opening
-              ? "The story begins"
-              : view.chance
-                ? view.chance.title
-                : view.setupList
-                  ? view.setupList.title
-                  : (SCREEN_TITLE[view.screen] ?? view.screen)}
+          {panel
+            ? gearTitle(panel)
+            : onStats
+              ? view.shows
+              : opening
+                ? "The story begins"
+                : view.chance
+                  ? view.chance.title
+                  : view.setupList
+                    ? view.setupList.title
+                    : (SCREEN_TITLE[view.screen] ?? view.screen)}
         </h1>
+        {/* @bt-visual-ignore: the story's name is context on any look */}
+        {view.storyTitle && view.screen !== "play" && !ownHead && !outcome ? (
+          // Not a <p>: the screen's first paragraph is its instruction.
+          <div className="bt-story-context" data-story-context="">
+            {view.storyTitle}
+          </div>
+        ) : null}
         {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
         {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
         {/* @bt-visual-ignore: the screen's part (gear panel, outcome, beat) is `part` in meta */}
         {panel ? (
-          <GearDevicePanel gear={panel} live={live} onAct={onAct} />
+          <GearDevicePanel
+            gear={panel}
+            live={live}
+            onAct={onAct}
+            onMenu={() => setMenuAsked((asked) => asked + 1)}
+          />
         ) : towerLostPause ? (
           <TowerLostPause view={view} live={live} onAct={onAct} />
         ) : outcome ? (
@@ -1762,7 +1796,7 @@ export function CoreDeviceScreen({
           <>
             <p
               className={
-                stepsOnBoard || ownHead || view.screen === "game-settings"
+                stepsOnBoard || ownHead || view.screen === "game-settings" || focusedDoor
                   ? "sr-only"
                   : "mt-2 text-lg"
               }
@@ -1792,6 +1826,34 @@ export function CoreDeviceScreen({
                 {view.shows}
               </p>
             ) : null}
+            {calibrating ? (
+              <p className="bt-tower-warning" data-no-skulls="">
+                Drop no skulls while the Tower calibrates.
+              </p>
+            ) : null}
+            {allSet ? (
+              <p className="bt-all-set" data-all-set="" role="status">
+                ✓ All set
+              </p>
+            ) : null}
+            {setupList?.id === "tower" ? (
+              <ol className="bt-tower-phase" data-tower-phase="">
+                {setupList.rows.map((row) => (
+                  <li key={row.text} data-phase={row.state}>
+                    <span aria-hidden="true">{PHASE_MARK[row.state]}</span>
+                    <span className="sr-only">{PHASE_WORD[row.state]}: </span>
+                    {row.text}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {view.chance && !view.chance.rolling && view.chance.amount !== null ? (
+              <p className="bt-purse-gold" data-purse-gold="">
+                {view.chance.amount === "unavailable"
+                  ? "Unavailable"
+                  : `${view.chance.amount} gold`}
+              </p>
+            ) : null}
             {skullNote ? (
               <p className="mt-2 text-lg" data-day-step="skull">
                 {skullNote}
@@ -1803,7 +1865,8 @@ export function CoreDeviceScreen({
               </p>
             ) : null}
             {savedContinue ? (
-              <div className="mt-4 flex flex-col gap-3">
+              <div className="bt-saved-game" data-saved-game="">
+                <p className="bt-kicker">Saved game</p>
                 <button
                   type="button"
                   className="bt-secondary"
@@ -1814,8 +1877,19 @@ export function CoreDeviceScreen({
                   disabled={!live}
                   onClick={() => onAct(savedContinue.promptId, savedContinue.actionId)}
                 >
-                  {savedContinue.label}
+                  {pickingStory ? "Continue saved game" : savedContinue.label}
                 </button>
+              </div>
+            ) : null}
+            {focusedDoor ? (
+              <div className="bt-story-pick" data-story-pick={focusedDoor.id}>
+                <p className="bt-kicker">{savedContinue ? "Or a new story" : "New story"}</p>
+                <p className="bt-story-name" data-story-name="">
+                  {focusedDoor.title}
+                </p>
+                <p data-story-availability="">
+                  {storyBlocked ? "Not playable yet" : "Ready to play"}
+                </p>
               </div>
             ) : null}
             {/* @bt-visual-ignore: the settings are the "game-settings" look */}
@@ -1866,141 +1940,56 @@ export function CoreDeviceScreen({
                 ))}
               </ul>
             ) : null}
-            {pickParty && view.heroes.length > 0
-              ? (() => {
-                  const safeHeroIndex = heroIndex % view.heroes.length;
-                  const focusedHero = view.heroes[safeHeroIndex];
-                  if (!focusedHero) return null;
-                  const myHeroes = view.heroes.filter((h) => h.claim === "yours");
-                  return (
-                    <div className="mt-4 flex flex-col gap-3" data-hero-carousel="">
-                      <section
-                        key={focusedHero.id}
-                        className="bt-card"
-                        data-hero-panel={focusedHero.id}
-                        data-claim={focusedHero.claim ?? "open"}
-                      >
-                        <p className="bt-kicker">
-                          Hero {safeHeroIndex + 1} of {view.heroes.length}
-                        </p>
-                        <h2 className="text-2xl font-semibold">{focusedHero.name}</h2>
-                        <p
-                          className="mt-1 text-[var(--bt-muted)]"
-                          data-claim-state={focusedHero.claim ?? "open"}
-                        >
-                          {focusedHero.claim === "yours"
-                            ? "Selected on this iPad"
-                            : focusedHero.claim === "taken"
-                              ? "Taken by another iPad"
-                              : "Available"}
-                        </p>
-                        {focusedHero.lines.map((line) => (
-                          <p
-                            key={line.id}
-                            className="mt-2 text-[var(--bt-muted)]"
-                            data-private-line={line.id}
-                          >
-                            {line.text}
-                          </p>
-                        ))}
-                        {onHold ? (
-                          <HeroPick
-                            hero={focusedHero}
-                            live={live}
-                            partyFull={partyFull}
-                            canSwap={mine === 1}
-                            onHold={onHold}
-                          />
-                        ) : null}
-                      </section>
-                      {view.heroes.length > 1 ? (
-                        <div className="bt-story-nav">
-                          <button
-                            type="button"
-                            className="bt-secondary"
-                            data-action="hero-prev"
-                            disabled={!live}
-                            onClick={() =>
-                              setHeroIndex(
-                                (index) => (index - 1 + view.heroes.length) % view.heroes.length,
-                              )
-                            }
-                          >
-                            Previous
-                          </button>
-                          <button
-                            type="button"
-                            className="bt-secondary"
-                            data-action="hero-next"
-                            disabled={!live}
-                            onClick={() =>
-                              setHeroIndex((index) => (index + 1) % view.heroes.length)
-                            }
-                          >
-                            Next
-                          </button>
-                        </div>
-                      ) : null}
-                      {myHeroes.length > 0 && onHold ? (
-                        <div className="mt-2 flex flex-col gap-2" data-selected-heroes="">
-                          <p className="bt-kicker">Your picks</p>
-                          {myHeroes.map((held) => (
-                            <button
-                              key={held.id}
-                              type="button"
-                              className="bt-secondary"
-                              data-deselect-hero={held.id}
-                              data-selected="true"
-                              aria-pressed="true"
-                              disabled={!live}
-                              onClick={() => onHold(held.id, "release")}
-                            >
-                              Deselect {held.name}
-                            </button>
-                          ))}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })()
-              : view.heroes.map((hero) => (
-                  <section
-                    key={hero.id}
-                    className="mt-4"
-                    data-hero-panel={hero.id}
-                    hidden={ownHead || view.chance?.rolling === true}
-                  >
+            {pickParty && view.heroes.length > 0 ? (
+              <HeroCarousel
+                heroes={view.heroes}
+                index={heroIndex}
+                live={live}
+                partyFull={partyFull}
+                onBrowse={browseHero}
+                onHold={onHold}
+                next={claimContinue ? renderAction(claimContinue) : null}
+              />
+            ) : (
+              view.heroes.map((hero) => (
+                <section key={hero.id} className="mt-4" data-hero-panel={hero.id} hidden={ownHead}>
+                  {/* The purse needs the room for its Roll; a private line still shows (#1529). */}
+                  <div className="bt-hero-title" hidden={Boolean(view.chance)}>
+                    {/* @bt-visual-ignore: whose name this is, said beside it (#1524) */}
+                    {picking || hero.id !== view.heroes[0]?.id ? null : (
+                      <span className="bt-kicker" data-your-heroes="">
+                        {view.heroes.length === 1 ? "Your hero" : "Your heroes"}
+                      </span>
+                    )}
                     <h2 className="text-lg font-medium">{hero.name}</h2>
-                    {picking ? (
-                      <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>
-                        {hero.claim === "yours"
-                          ? "this iPad"
-                          : hero.claim === "taken"
-                            ? "another iPad"
-                            : "unclaimed"}
-                      </p>
-                    ) : null}
-                    {hero.lines.map((line) => (
-                      <p
-                        key={line.id}
-                        className="text-[var(--bt-muted)]"
-                        data-private-line={line.id}
-                      >
-                        {line.text}
-                      </p>
-                    ))}
-                    {onHold && picking ? (
-                      <HeroPick
-                        hero={hero}
-                        live={live}
-                        partyFull={partyFull}
-                        // With one hero here and the party full, another hero takes its place.
-                        canSwap={pickParty && mine === 1}
-                        onHold={onHold}
-                      />
-                    ) : null}
-                  </section>
-                ))}
+                  </div>
+                  {picking ? (
+                    <p className="text-[var(--bt-muted)]" data-claim-state={hero.claim ?? "open"}>
+                      {hero.claim === "yours"
+                        ? "this iPad"
+                        : hero.claim === "taken"
+                          ? "another iPad"
+                          : "unclaimed"}
+                    </p>
+                  ) : null}
+                  {hero.lines.map((line) => (
+                    <p key={line.id} className="text-[var(--bt-muted)]" data-private-line={line.id}>
+                      {line.text}
+                    </p>
+                  ))}
+                  {onHold && picking ? (
+                    <HeroPick
+                      hero={hero}
+                      live={live}
+                      partyFull={partyFull}
+                      // With one hero here and the party full, another hero takes its place.
+                      canSwap={pickParty && mine === 1}
+                      onHold={onHold}
+                    />
+                  ) : null}
+                </section>
+              ))
+            )}
             {view.screen === "play" && view.table?.wardenToken ? (
               <section className="mt-4" data-warden-token={view.table.wardenToken.reason}>
                 <h2 className="text-lg font-medium">{view.table.wardenToken.title}</h2>
@@ -2241,7 +2230,29 @@ export function CoreDeviceScreen({
               <div className="mt-6 flex flex-col gap-3">
                 {scrolling.map((action) => (
                   <Fragment key={`${action.promptId}:${action.actionId}`}>
-                    {renderAction(action)}
+                    {towerRoll && action.actionId === "spin" && action !== towerRoll ? (
+                      <div className="bt-alternative" data-roll-tv-only="">
+                        <p>Or leave the Tower alone:</p>
+                        {renderAction(action)}
+                      </div>
+                    ) : storyBlocked && action.promptId.startsWith("continue-pick-story-") ? (
+                      <button
+                        type="button"
+                        className="bt-primary"
+                        data-prompt-id={action.promptId}
+                        data-action-id={action.actionId}
+                        data-action={action.actionId}
+                        disabled
+                      >
+                        {action.label}
+                      </button>
+                    ) : action.actionId === "play-without-tower" ? (
+                      <div className="bt-alternative" data-tower-without="">
+                        {renderAction(action)}
+                      </div>
+                    ) : (
+                      renderAction(action)
+                    )}
                     {action.promptId === "tower-connect" &&
                     (view.screen === "tower-choice" || view.screen === "tower-wake") &&
                     !scrolling.some((row) => row.promptId === "tower-calibrate") ? (
@@ -2251,7 +2262,7 @@ export function CoreDeviceScreen({
                         data-tower-step="calibrate-pending"
                         disabled
                       >
-                        Calibrate Tower
+                        Calibrate the Tower
                       </button>
                     ) : null}
                   </Fragment>
@@ -2294,6 +2305,7 @@ export function CoreDeviceScreen({
         menu={menuContext(view)}
         help={view.help}
         deviceId={view.deviceId}
+        menuAsked={menuAsked}
       />
     </main>
   );

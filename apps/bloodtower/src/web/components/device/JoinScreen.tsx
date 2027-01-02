@@ -64,14 +64,14 @@ export function JoinScreen({
     >
       <div className="bt-scroll mx-auto flex w-full max-w-2xl flex-col gap-6">
         <header className="space-y-2">
-          <p className="bt-kicker">iPad</p>
+          <p className="bt-brand">Blood Tower</p>
           <h1 className="text-4xl">Join</h1>
           <p className="text-xl text-[var(--bt-muted)]">
             {shown
               ? "This iPad enters the table when the host is ready."
               : again
                 ? "That night is over. Scan the code on the TV to join the next one, or type it here."
-                : "Type the six-digit join code shown on the Story board, or paste a rejoin token."}
+                : "Type the six-digit join code shown on the Story board."}
           </p>
         </header>
         {/* @bt-visual-ignore: this line is the "host-unavailable" variant */}
@@ -114,7 +114,8 @@ export function JoinScreen({
         {shown ? null : (
           <form
             suppressHydrationWarning
-            className="flex flex-col gap-3"
+            className="bt-rejoin flex flex-col gap-3"
+            data-rejoin=""
             onSubmit={(event) => {
               event.preventDefault();
               const next = token.trim();
@@ -122,6 +123,12 @@ export function JoinScreen({
               onRejoin?.(next);
             }}
           >
+            {/* Not a heading: Join is this page's one heading. */}
+            <p className="text-2xl">Rejoin</p>
+            <p className="text-lg text-[var(--bt-muted)]">
+              Only for an iPad that was already at this table: paste its token. A new iPad uses the
+              join code above.
+            </p>
             <label className="flex flex-col gap-2 text-lg">
               Rejoin token
               <input

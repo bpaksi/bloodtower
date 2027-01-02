@@ -1359,3 +1359,254 @@ button:has(> :is(.bt-lead-name, .bt-why)) {
 .bt-skull-count[data-skull-count="ready"] .bt-primary {
   grid-column: 1 / -1;
 }
+
+/* #1524: the night's name before the table is set, and the story a task belongs to. */
+.bt-device .bt-brand {
+  margin: 0 0 0.25rem;
+  color: var(--bt-blood, #8e1b1b);
+  font-family: var(--bt-font-title);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bt-story-context {
+  margin: 0.15rem 0 0;
+  color: var(--bt-muted);
+  font-size: 1.25rem;
+  font-style: italic;
+}
+
+/* A label beside the name costs the movement pad no height (#1524). */
+.bt-hero-title:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+}
+
+.bt-rejoin {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 3px double var(--bt-umber);
+}
+
+/* #1518: the phase, the warning and the all-set, each readable at arm's length. */
+.bt-device:is([data-screen="tower-choice"], [data-screen="tower-wake"]) [data-step-instruction] {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+
+.bt-tower-warning,
+.bt-all-set {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.bt-tower-warning {
+  border: 4px solid var(--bt-blood, #8e1b1b);
+  color: var(--bt-blood, #8e1b1b);
+}
+
+.bt-all-set {
+  border: 4px double var(--bt-iron-gall);
+  background: var(--bt-bone);
+  font-family: var(--bt-font-title);
+}
+
+.bt-tower-phase {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  font-size: 1.2rem;
+  list-style: none;
+}
+
+.bt-tower-phase li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr;
+}
+
+.bt-tower-phase li[data-phase="now"] {
+  font-weight: 700;
+}
+
+.bt-tower-phase li[data-phase="next"] {
+  opacity: 0.6;
+}
+
+/* A second way, set apart from the next step so the two are not read as one list (#1518, #1529). */
+.bt-alternative {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bt-umber);
+}
+
+.bt-alternative p {
+  margin: 0;
+  color: var(--bt-muted);
+  text-align: center;
+}
+
+.bt-purse-gold {
+  margin: 0 0 1.5rem;
+  color: var(--bt-blood, #8e1b1b);
+  font-family: var(--bt-font-title);
+  font-size: 4rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.bt-device[data-setup-step="starting-purse"] [data-purse] {
+  margin-block: 1.25rem 1rem;
+  text-align: center;
+}
+
+/* #1515: the saved game is its own thing; the highlighted story is named where it is browsed. */
+.bt-saved-game {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 3px double var(--bt-umber);
+}
+
+.bt-story-pick {
+  margin-top: 1.25rem;
+  text-align: center;
+}
+
+.bt-story-pick .bt-story-name {
+  margin: 0.25rem 0;
+  font-family: var(--bt-font-title);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.bt-story-pick [data-story-availability] {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* #1526: swipe sideways, scroll up and down. */
+.bt-hero-browse {
+  padding: 1rem 1.25rem;
+  text-align: center;
+  touch-action: pan-y;
+}
+
+.bt-hero-browse button {
+  width: 100%;
+}
+
+.bt-picked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.bt-picked .bt-kicker {
+  width: 100%;
+  text-align: center;
+}
+
+.bt-device .bt-picked .bt-ghost[aria-current="true"] {
+  border-color: var(--bt-candle);
+}
+
+/* #1526: it sits with the picks, and stays in sight when they run past the screen. */
+.bt-claim-next {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.bt-device .bt-claim-next[data-ready="true"] button {
+  min-height: 4.5rem;
+  font-size: 1.5rem;
+  box-shadow: 0 0 0 4px var(--bt-candle);
+}
+
+/* #1524, #1525: an upright iPad has the room, so tasks and the Menu use it. */
+@media (min-width: 700px) and (orientation: portrait) {
+  .bt-device:not([data-screen="play"]) .bt-scroll h1 {
+    font-size: 2.25rem;
+    line-height: 1.2;
+  }
+
+  .bt-device:is(
+      [data-screen="base-board"],
+      [data-screen="setup"],
+      [data-screen="piece-check"],
+      [data-screen="claim-heroes"],
+      [data-screen="pick-story"]
+    )
+    [data-step-instruction] {
+    font-size: 1.5rem;
+    line-height: 1.35;
+  }
+
+  .bt-device .bt-menu-dialog[data-menu] {
+    width: calc(100vw - 4rem);
+    max-height: calc(100dvh - 21rem);
+    padding: 1rem 1.5rem;
+  }
+
+  .bt-menu-dialog[data-menu] section:not([data-wake-status]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 0.75rem;
+    align-items: stretch;
+    margin-bottom: 0.75rem;
+  }
+
+  .bt-menu-dialog[data-menu] section h2 {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+    font-size: 1.1rem;
+  }
+
+  .bt-device .bt-menu-dialog[data-menu] .bt-gear-item {
+    justify-content: center;
+    min-height: 3.75rem;
+    margin: 0;
+    font-size: 1.35rem;
+  }
+
+  .bt-menu-dialog[data-menu] .bt-gear-reason {
+    font-size: 1.05rem;
+  }
+
+  .bt-device [data-gear-panel] {
+    font-size: 1.35rem;
+    line-height: 1.4;
+  }
+
+  .bt-device [data-gear-panel] button {
+    min-height: 3.75rem;
+    font-size: 1.35rem;
+  }
+
+  .bt-device [data-gear-panel] > .bt-primary,
+  .bt-device [data-gear-panel] > .bt-ghost {
+    display: block;
+    width: 100%;
+  }
+}
