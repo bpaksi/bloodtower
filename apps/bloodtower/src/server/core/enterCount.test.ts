@@ -7,7 +7,7 @@ import { type ShellStory, TEST_STORY } from "../../engine/loops/session/pack.ts"
 import { OPENING_SKIP_ACTION, OPENING_SKIP_PROMPT } from "../../protocols/opening.ts";
 import type { AutosaveRow, StoredCheckpoint, StoredHostEvent } from "../events/store.ts";
 import type { CoreSession } from "./session.ts";
-import { shellEngineVersion } from "./shellContinue.ts";
+import { shellEngineVersion, stepLoggedEvent } from "./shellContinue.ts";
 import {
   boardOf,
   continued,
@@ -216,5 +216,33 @@ describe("games saved before Enter asked (#1221)", () => {
     await session2.applyTestSeed(`~test-supply:15~test-at:${BAZAAR}`);
     await t2.endWait(session2);
     expect(openOffers(session2, "enter")).toHaveLength(4);
+  });
+
+  it("replays full-supply Day 1 logged numeric enter presses (0 and nonzero) without staying outside (#1528)", async () => {
+    for (const skulls of [0, 2] as const) {
+      const t = table({ allowTestSeed: true });
+      loadSave(t, log.autosave, log.checkpoint, log.events, log.checkpoint.afterEventSeq);
+      const session = await t.boot();
+      const seat = await goOn(session);
+      await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+      await session.applyTestSeed(`~test-at:${BAZAAR}`);
+      await t.endWait(session);
+      const enterOffer = openOffers(session, "enter")[0];
+      const groupId = enterOffer?.promptId.split("--")[1] ?? "hero-a";
+      const replayed = stepLoggedEvent(
+        session.state(),
+        {
+          kind: "press",
+          v: 1,
+          deviceId: "pad-1",
+          promptId: `enter--${groupId}--${BAZAAR}--${skulls}`,
+          actionId: "enter",
+        },
+        shellEngineVersion(),
+      );
+      const group = playOf(replayed.state).groups.find((row) => row.id === groupId);
+      expect(group?.insideBuilding).toBe(true);
+      expect(visitedSkulls(playOf(replayed.state), groupId, BAZAAR)).toBe(skulls);
+    }
   });
 });

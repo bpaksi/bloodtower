@@ -864,7 +864,7 @@ test.describe("C3/11 the day on the board", { tag: "@ipad-only" }, () => {
     const press = (name: string) =>
       pad.locator("[data-skull-presses]").getByRole("button", { name });
     const PUT =
-      "Put each skull that came out on a building in that kingdom. If one stays inside, leave it.";
+      "Put each skull that came out on a building in that kingdom. Leave any inside. No press needed — advances automatically.";
     /** Ends turns until the Tower waits for tonight's last skull. */
     const toLastTurn = async () => {
       await expect(async () => {

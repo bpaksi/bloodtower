@@ -177,7 +177,21 @@ const asksSkulls = (play: PlayState, spaceId: string): boolean =>
 export const enterPromptId = (groupId: string, spaceId: string, skulls?: number): string =>
   ["enter", groupId, spaceId, ...(skulls === undefined ? [] : [String(skulls)])].join("--");
 
-/** The Enter presses open at a space: 0..3 when skulls may be present, else one direct Enter. */
+/** Resolves an Enter press: current offers, plus logged 0..3 counts when replaying a known-empty building (#1528). */
+const matchEnterPress = (
+  play: PlayState,
+  groupId: string,
+  spaceId: string,
+  promptId: string,
+): { promptId: string; skulls: number | null } | undefined => {
+  const offered = enterPrompts(play, groupId, spaceId).find((row) => row.promptId === promptId);
+  if (offered) return offered;
+  if (!knownEmptyBuilding(play, spaceId)) return undefined;
+  for (const skulls of ENTER_COUNTS) {
+    if (promptId === enterPromptId(groupId, spaceId, skulls)) return { promptId, skulls };
+  }
+  return undefined;
+};
 const enterPrompts = (play: PlayState, groupId: string, spaceId: string) =>
   asksSkulls(play, spaceId)
     ? ENTER_COUNTS.map((skulls) => ({ promptId: enterPromptId(groupId, spaceId, skulls), skulls }))
@@ -679,9 +693,7 @@ export const handleGroupTurnPress = (
   if (actionId === "enter") {
     const play = playState();
     const group = groupById(play, local.groupId);
-    const press = group
-      ? enterPrompts(play, local.groupId, group.spaceId).find((row) => row.promptId === promptId)
-      : undefined;
+    const press = group ? matchEnterPress(play, local.groupId, group.spaceId, promptId) : undefined;
     if (!group || !press || !applyEnter(local.groupId, group.spaceId)) {
       return { ...local, awaitingPress: false };
     }

@@ -265,7 +265,7 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
     // The press answers "How many skulls are here?" and enters the building (#1528, DEC-1003).
     return skulls === undefined
       ? enter
-      : `${title ? `Tap skulls to enter ${title}` : "Tap skulls to enter"}, ${skulls} ${skulls === "1" ? "skull" : "skulls"}`;
+      : `${enter} (tap count), ${skulls} ${skulls === "1" ? "skull" : "skulls"}`;
   }
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);

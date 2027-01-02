@@ -24,7 +24,7 @@ export const NIGHT_COPY = {
     taken > 0
       ? `Drop ${count === 1 ? "one more skull" : `${count} more skulls`} into the Tower.`
       : `Drop ${count} ${count === 1 ? "skull" : "skulls"} into the Tower.`,
-  put: "Put each skull that came out on a building in that kingdom. No press needed — play continues automatically.",
+  put: "Put each skull that came out on a building in that kingdom. Leave any inside. No press needed — advances automatically.",
 } as const;
 
 /** What the TV says about the Tower during a turn (DEC-1004 to DEC-1006). */

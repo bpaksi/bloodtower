@@ -57,10 +57,10 @@ describe("Enter asks how many skulls are here (#1221)", () => {
         .actions.filter((row) => row.actionId === "enter")
         .map((row) => row.label),
     ).toEqual([
-      "Tap skulls to enter Citadel, 0 skulls",
-      "Tap skulls to enter Citadel, 1 skull",
-      "Tap skulls to enter Citadel, 2 skulls",
-      "Tap skulls to enter Citadel, 3 skulls",
+      "Enter Citadel (tap count), 0 skulls",
+      "Enter Citadel (tap count), 1 skull",
+      "Enter Citadel (tap count), 2 skulls",
+      "Enter Citadel (tap count), 3 skulls",
     ]);
     const inside = enterWith(state, 1);
     expect(playOf(inside).groups[0]?.insideBuilding).toBe(true);
@@ -166,7 +166,7 @@ describe("Enter asks how many skulls are here (#1221)", () => {
     expect(enters.map((row) => row.promptId)).toEqual(
       [0, 1, 2, 3].map((n) => `enter--hero-a--${VILLAGE}--${n}`),
     );
-    expect(enters[0]?.label).toBe("Tap skulls to enter Village, 0 skulls");
+    expect(enters[0]?.label).toBe("Enter Village (tap count), 0 skulls");
 
     // Nonzero answer enables Cleanse and draws an event when left skulled.
     const inside = pressOn(unknown, `enter--hero-a--${VILLAGE}--2`);

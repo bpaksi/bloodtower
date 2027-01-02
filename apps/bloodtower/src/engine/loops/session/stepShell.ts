@@ -1104,9 +1104,20 @@ const stepShellCore = (state: ShellState, event: ShellEvent): ShellStepResult =>
       state.enter?.step === "choice" &&
       e.promptId === TOWER_CONNECT_PROMPT &&
       e.actionId === "tower-connect";
-    const prompt = oldConnect
-      ? { promptId: e.promptId, actionId: e.actionId, open: true }
-      : (matchOffer(state, e.promptId, e.actionId) ?? state.loops.prompt);
+    // #1528: a log from before direct empty-building Enter holds `enter--<g>--<s>--<0..3>`.
+    const oldCountedEnter = (() => {
+      if (e.actionId !== "enter") return false;
+      const parts = e.promptId.split("--");
+      if (parts.length !== 4 || parts[0] !== "enter" || !/^[0-3]$/.test(parts[3] ?? "")) {
+        return false;
+      }
+      const directId = parts.slice(0, 3).join("--");
+      return matchOffer(state, directId, "enter") !== null;
+    })();
+    const prompt =
+      oldConnect || oldCountedEnter
+        ? { promptId: e.promptId, actionId: e.actionId, open: true }
+        : (matchOffer(state, e.promptId, e.actionId) ?? state.loops.prompt);
     if (
       !prompt ||
       prompt.promptId !== e.promptId ||

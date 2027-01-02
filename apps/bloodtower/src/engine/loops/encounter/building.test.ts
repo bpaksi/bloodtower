@@ -361,5 +361,30 @@ describe("building menu (C3/13)", () => {
         "0 HP gained (full HP 9/9) · 0 moves left (ends turn)",
       ]);
     });
+
+    it("Uncertain corruption previews 0 moves left on Rest 1 of 3, matching execution", () => {
+      let state = inside("village", "~test-hp:hero-a=4/12~test-named:hero-a=uncertain", 3);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.options[0]?.detail).toBe("+3 HP (4→7/12) · 0 moves left (Uncertain ends turn)");
+      state = press(state, moves!.options[0]!.promptId).state;
+      expect(enc(state).movesLeft).toBe(0);
+      state = press(state, panel(state)!.options[0]!.promptId).state;
+      expect(state.play!.groups[0]!.insideBuilding).toBe(false);
+    });
+
+    it("unused Fortunate previews free pick next on Rest 3 of 3 instead of ends turn, matching execution", () => {
+      let state = inside("village", "~test-hp:hero-a=4/12~test-virtue-ids:hero-a=fortunate", 3);
+      state = press(state, optionFor(state, "Rest")!.promptId).state;
+      const moves = panel(state);
+      expect(moves?.options[2]?.detail).toBe("+8 HP (4→12/12) · 0 moves left · free pick next");
+      expect(moves?.options[2]?.detail).not.toContain("ends turn");
+      state = press(state, moves!.options[2]!.promptId).state;
+      expect(enc(state).movesLeft).toBe(0);
+      // Advancing from result keeps the menu open for the Fortunate free pick.
+      state = press(state, panel(state)!.options[0]!.promptId).state;
+      expect(state.play!.groups[0]!.insideBuilding).toBe(true);
+      expect(panel(state)?.step).toBe("menu");
+    });
   });
 });

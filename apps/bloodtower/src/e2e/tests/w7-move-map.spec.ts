@@ -242,7 +242,7 @@ test("W7 acting iPad move map spends one space and loses leftover moves", async 
     await expect(end).toContainText("End turn");
     if (here?.building) {
       const enter = map.locator(`button[data-prompt-id="enter--${now.hero}--${here.id}"]`);
-      await expect(enter).toHaveText(`Enter ${buildingTitle(here.building)}`);
+      await expect(enter).toContainText(`Enter ${buildingTitle(here.building)}`);
     }
     await expect(map.locator("img, canvas")).toHaveCount(0);
     await expect(map.locator("svg")).not.toHaveCount(0);

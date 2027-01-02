@@ -31,7 +31,7 @@ describe("SkullPresses guidance and consequences (#1511)", () => {
     expect(html).not.toContain("data-skull-consequences");
   });
 
-  it("explains Board placement, automatic proceed, and correction consequences during the wait", () => {
+  it("explains optional correction consequences without falsely claiming an automatic countdown", () => {
     const html = renderToStaticMarkup(
       createElement(SkullPresses, {
         actions: [action("skull-undo--1", "Not a skull")],
@@ -42,8 +42,9 @@ describe("SkullPresses guidance and consequences (#1511)", () => {
         onFell: () => {},
       }),
     );
-    expect(html).toContain("data-skull-guidance");
-    expect(html).toContain("No press needed — play continues automatically");
+    expect(html).not.toContain("data-skull-guidance");
+    expect(html).not.toContain("play continues automatically");
+    expect(html).toContain("Corrections only — skip these if skulls were placed normally");
     expect(html).toContain("Not a skull");
     expect(html).toContain("A building fell");
     expect(html).toContain("Not a skull undoes the last count and asks for the drop again");

@@ -1,5 +1,6 @@
 import { AUTO_ADVANCE_MS } from "../../../protocols/v2/views.ts";
-import { virtueName } from "../../rules/virtues/index.ts";
+import { endsTurnAfterPick } from "../../rules/corruption/index.ts";
+import { groupVirtueIds, virtueName } from "../../rules/virtues/index.ts";
 import { groupById, type PlayState } from "../chapter/playState.ts";
 import { heroSheet, peekClock } from "../day/clock.ts";
 import { beginQuest } from "../quest/quest.ts";
@@ -419,9 +420,16 @@ export const buildingModel = (
     const available = movesOf(local);
     const most = Math.min(Math.max(0, available + bonus), 12);
     const hp = clock ? heroSheet(clock, step.heroId).hp : undefined;
-    const perMove = ensurePicks(play).tuning.restHitPoints;
+    const store = ensurePicks(play);
+    const perMove = store.tuning.restHitPoints;
     const hero = nameOf(step.heroId);
     const atFull = hp !== undefined && hp.hp >= hp.max;
+    const uncertainEnds = endsTurnAfterPick(play, group);
+    const grantsFreePick =
+      !freePick &&
+      !uncertainEnds &&
+      store.freePickDay?.[group] !== play.dayNumber &&
+      groupVirtueIds(play, group).includes("fortunate");
     const prompt = atFull
       ? `How many moves will ${hero} spend resting? Already at full HP (${hp.hp}/${hp.max}) — resting heals 0 HP.`
       : hp !== undefined
@@ -433,16 +441,19 @@ export const buildingModel = (
       options: Array.from({ length: most }, (_, index) => {
         const count = index + 1;
         const spent = movesNeeded(play, group, "rest", count);
-        const remaining = Math.max(0, available - spent);
+        const remaining = uncertainEnds ? 0 : Math.max(0, available - spent);
         const benefit = hp
           ? atFull
             ? `0 HP gained (full HP ${hp.hp}/${hp.max})`
             : `+${Math.min(hp.max - hp.hp, count * perMove)} HP (${hp.hp}→${Math.min(hp.max, hp.hp + count * perMove)}/${hp.max})`
           : `+${count * perMove} HP (HP unavailable)`;
-        const leftText =
-          remaining === 0 && !freePick
-            ? "0 moves left (ends turn)"
-            : `${plural(remaining, "move")} left`;
+        const leftText = uncertainEnds
+          ? "0 moves left (Uncertain ends turn)"
+          : grantsFreePick
+            ? `${plural(remaining, "move")} left · free pick next`
+            : remaining === 0 && !freePick
+              ? "0 moves left (ends turn)"
+              : `${plural(remaining, "move")} left`;
         return {
           promptId: buildPromptId(group, serial, "moves", String(count)),
           actionId: "build" as const,
