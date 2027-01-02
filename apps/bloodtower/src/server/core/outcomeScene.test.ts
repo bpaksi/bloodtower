@@ -137,6 +137,7 @@ const realGame = async (
     const clock = manualClock();
     const tower = createMockTower({ log });
     const session = createCoreSession({
+      previewHoldMs: 0,
       sessionId: `session-${boots}`,
       seed,
       allowTestSeed: true,

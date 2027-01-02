@@ -46,6 +46,13 @@ export type BloodtowerTower = {
   onSkulls: (listener: (count: number) => void) => () => void;
   /** MOCK Tower only: a skull passes its sensor. Absent with a real Tower. */
   dropMockSkull?: () => void;
+  /** Pressed samples and Game Start need the distinction the general clip judge elides. */
+  runSound?: (
+    soundIndex: number,
+    volume: number,
+    current: () => boolean,
+    log: HostLogger,
+  ) => Promise<"ok" | "failed" | "unanswered">;
   runCapability: (
     capabilityId: string,
     params: Record<string, unknown>,
@@ -137,6 +144,41 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
     return "failed";
   };
 
+  let pendingSound = false;
+  const runSound: NonNullable<BloodtowerTower["runSound"]> = async (
+    soundIndex,
+    volume,
+    current,
+    log,
+  ) => {
+    const started = performance.now();
+    const link = snapshot().connection;
+    const cue = `#${soundIndex}@${volume}`;
+    if (pendingSound) {
+      log.error("tower-command-failed", `Skipped ${cue}: the Tower is still answering a sound.`);
+      return "failed";
+    }
+    pendingSound = true;
+    try {
+      log.info("tower-sound", `Submit ${cue} link=${link}`);
+      const end = await lane.submit("sound.play-stateful", { soundIndex, volume }, () =>
+        current() ? undefined : "The pressed sound is no longer current.",
+      );
+      const stage = end?.stage;
+      log.info(
+        "tower-sound",
+        `Result ${cue} stage=${stage ?? "unavailable"} link=${link}->${snapshot().connection} elapsed=${Math.round(performance.now() - started)}ms`,
+      );
+      if (!stage || stage === "indeterminate" || stage === "timed-out") {
+        log.warn("tower-command-unanswered", `${cue} ${end?.reason ?? "No Tower response."}`);
+        return "unanswered";
+      }
+      return lane.judge("sound.play-stateful", end, log);
+    } finally {
+      pendingSound = false;
+    }
+  };
+
   const runCapability = async (
     capabilityId: string,
     params: Record<string, unknown>,
@@ -167,6 +209,15 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
         notify();
         return ended(capabilityId, session.status().calibration === "calibrated", log);
       }
+      // Never hold the session queue behind an unanswered opening or preview.
+      // A manual calibration above still waits for the lane to be safe for the drums.
+      if (pendingSound) {
+        log.error(
+          "tower-command-failed",
+          `Skipped ${capabilityId} while the Tower was answering a sound.`,
+        );
+        return "failed" as const;
+      }
       const end = await lane.submit(capabilityId, params);
       notify();
       return lane.judge(capabilityId, end, log);
@@ -193,8 +244,18 @@ export const createBloodtowerTower = (options: TowerHostOptions = {}): Bloodtowe
     },
     ...(useMock ? { dropMockSkull: () => mock?.dropSkull() } : {}),
     runCapability,
+    runSound,
     lights: lane.lights,
-    playClip: lane.playClip,
+    playClip: (capabilityId, params, gate, log) => {
+      if (pendingSound) {
+        log.warn(
+          "tower-clip-busy",
+          `Skipped ${capabilityId} while the Tower was answering a sound.`,
+        );
+        return Promise.resolve("not-ready" as const);
+      }
+      return lane.playClip(capabilityId, params, gate, log);
+    },
     close: async () => {
       feed.stop();
       await session.close();

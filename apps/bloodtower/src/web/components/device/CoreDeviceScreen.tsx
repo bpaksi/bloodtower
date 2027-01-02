@@ -12,11 +12,11 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { leadAt } from "../../lib/questLeads.ts";
 import { defineScreen, screenMark } from "../../lib/ScreenMark.ts";
 import { SKULL_COUNT_PROMPT } from "../../lib/skullCount.ts";
-import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import type { WakeStatus } from "../../lib/wakeLock.ts";
 import { VOTE_COPY } from "../board/OutcomeVote.tsx";
 import { ITEMS_EMPTY } from "../board/PartyItemsPanel.tsx";
 import { SetTheTableDevice } from "../board/SetTheTable.tsx";
+import { TowerVolumeSelector } from "../board/SoundDialog.tsx";
 import { DeviceErrorBanner, type DeviceErrorBannerModel } from "../errors/DeviceErrorBanner.tsx";
 import { CampPicker, campSceneFor, isCampButton } from "./CampPicker.tsx";
 import { CavePicker, caveSceneFor, isCaveButton } from "./CavePicker.tsx";
@@ -437,58 +437,7 @@ function GearDevicePanel({
         </>
       ) : null}
       {gear.panel === "volume" ? (
-        <div className="mt-6 flex flex-col gap-3">
-          <p className="text-base text-[var(--bt-muted)]" data-volume-scope="tower">
-            Tower volume — sets the physical Tower’s speaker (not TV levels). Current Tower volume:{" "}
-            {gear.volume === undefined ? "unavailable" : `Volume ${gear.volume}`}.
-            {gear.picked ? ` Selected to test: ${gear.picked}.` : ""}
-          </p>
-          {([0, 1, 2] as const).map((level) => {
-            const picked = gear.picked === `Volume ${level}`;
-            return (
-              <button
-                key={level}
-                type="button"
-                className="bt-secondary"
-                aria-pressed={picked}
-                data-selected={picked ? "true" : "false"}
-                disabled={!live}
-                onClick={() => send("pick", { pick: `Volume ${level}`, volume: level })}
-              >
-                {`Volume ${level}`}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="bt-secondary"
-            disabled={!live}
-            onClick={() => {
-              const level =
-                gear.picked === "Volume 0"
-                  ? 0
-                  : gear.picked === "Volume 1"
-                    ? 1
-                    : gear.picked === "Volume 2"
-                      ? 2
-                      : undefined;
-              send(
-                "keep-volume",
-                level === undefined ? {} : { pick: gear.picked ?? "", volume: level },
-              );
-            }}
-          >
-            Keep
-          </button>
-          <button
-            type="button"
-            className="bt-secondary"
-            disabled={!live}
-            onClick={() => send("try-another")}
-          >
-            Play another level
-          </button>
-        </div>
+        <TowerVolumeSelector gear={gear} live={live} onAct={onAct} settings />
       ) : null}
       {gear.panel === "tv-delay" ? (
         <div className="mt-6 flex flex-col gap-3" data-tv-delay={gear.tvDelayMs ?? "unavailable"}>
@@ -585,7 +534,12 @@ function GearDevicePanel({
         <button
           type="button"
           className="bt-primary mt-6"
-          disabled={!live}
+          disabled={
+            !live ||
+            (gear.panel === "volume" &&
+              gear.volumeBusy === true &&
+              gear.previewVolume !== undefined)
+          }
           onClick={() => {
             // Done carries a pending Fix my position pick first (CU/05 Copy: no extra button).
             const fix = gear.fixPosition;
@@ -1142,8 +1096,7 @@ export function CoreDeviceScreen({
   /** The step "A building fell" was opened on, its day and Done press; null while it is closed. */
   const [fellStep, setFellStep] = useState<string | null>(null);
   if (fellStep !== null && !view.table?.fallenPick) setFellStep(null);
-  /** The Tower volume level pressed on this iPad during the startup volume step (#1094). */
-  const [selectedVolume, setSelectedVolume] = useState<string | null>(null);
+
   /** Which game-setting page this iPad is on (#1095): one setting per page. */
   const [settingPage, setSettingPage] = useState(0);
   const [settingAdvancing, setSettingAdvancing] = useState(false);
@@ -1174,12 +1127,7 @@ export function CoreDeviceScreen({
     setHeroIndex(0);
   }
   const volumes = view.actions.filter((action) => action.actionId === "volume-play");
-  const keep = view.actions.find((action) => action.actionId === "volume-keep");
-  const tryAnother = view.actions.find((action) => action.actionId === "volume-again");
-  const soundStep = view.screen === "pick-story" && volumes.length > 0;
-  if (selectedVolume !== null && !soundStep) {
-    setSelectedVolume(null);
-  }
+  const soundStep = view.screen === "pick-story" && volumes.length > 0 && !ownsPanel(view);
   const actions = drawnActions(view).filter((action) => !isSoundAction(action));
   const onSessionScreen = view.screen === "session";
   // The session screen draws its own Back inside the question; Pick story's Continue has its own place.
@@ -1394,12 +1342,6 @@ export function CoreDeviceScreen({
 
   if (soundStep) {
     // Pick story opens on the volume step on the connect track (DEC-903). No iPad plays sound.
-    // On the startup volume step, no volume has been kept yet; never show the engine's unconfirmed
-    // default as a current kept volume (#1094).
-    const chosenLabel =
-      selectedVolume !== null
-        ? (volumes.find((action) => action.promptId === selectedVolume)?.label ?? selectedVolume)
-        : null;
     return (
       <main
         {...screenMark(DEVICE_SCREEN, "pick-story-sound", { volumes: volumes.length })}
@@ -1412,76 +1354,7 @@ export function CoreDeviceScreen({
         <div className="bt-scroll">
           {/* @bt-visual-ignore: the error banner is an overlay on any look; it has its own code */}
           {errorBanner ? <DeviceErrorBanner {...errorBanner} /> : null}
-          <>
-            <p className="bt-kicker" data-volume-scope="tower">
-              Tower volume
-            </p>
-            <p className="mt-2 text-lg" data-step-instruction="">
-              {VOLUME_LINE}
-            </p>
-            <p className="mt-2 text-base text-[var(--bt-muted)]" data-volume-state="" role="status">
-              Sets the physical Tower’s speaker (not TV levels). Current Tower volume: unavailable.
-              {/* @bt-visual-ignore: chosen volume updates after pressing a level */}
-              {chosenLabel ? ` Chosen to test: ${chosenLabel}.` : " Press a level to hear it."}
-            </p>
-            <div className="mt-6 flex flex-col gap-3">
-              {volumes.map((action) => {
-                const picked = selectedVolume === action.promptId;
-                return (
-                  <button
-                    key={action.promptId}
-                    type="button"
-                    className="bt-secondary"
-                    data-prompt-id={action.promptId}
-                    data-action-id={action.actionId}
-                    data-action={action.actionId}
-                    aria-pressed={picked}
-                    data-selected={picked ? "true" : "false"}
-                    disabled={!live}
-                    onClick={() => {
-                      setSelectedVolume(action.promptId);
-                      onAct(action.promptId, action.actionId);
-                    }}
-                  >
-                    {action.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-6 flex gap-3">
-              {/* @bt-visual-ignore: Keep and Play another level are the host's offered buttons */}
-              {keep ? (
-                <button
-                  type="button"
-                  className="bt-primary"
-                  data-prompt-id={keep.promptId}
-                  data-action-id={keep.actionId}
-                  data-action={keep.actionId}
-                  disabled={!live || !keep.open}
-                  onClick={() => onAct(keep.promptId, keep.actionId)}
-                >
-                  {keep.label}
-                </button>
-              ) : null}
-              {/* @bt-visual-ignore: Keep and Play another level are the host's offered buttons */}
-              {tryAnother ? (
-                <button
-                  type="button"
-                  className="bt-secondary"
-                  data-prompt-id={tryAnother.promptId}
-                  data-action-id={tryAnother.actionId}
-                  data-action={tryAnother.actionId}
-                  disabled={!live}
-                  onClick={() => {
-                    setSelectedVolume(null);
-                    onAct(tryAnother.promptId, tryAnother.actionId);
-                  }}
-                >
-                  Play another level
-                </button>
-              ) : null}
-            </div>
-          </>
+          <TowerVolumeSelector gear={view.gear} live={live} onAct={onAct} actions={view.actions} />
         </div>
         <ChromeBar
           wake={wake}
@@ -1580,7 +1453,7 @@ export function CoreDeviceScreen({
       data-outcome-stage={outcome?.stage ?? undefined}
       data-outcome-scene={outcome?.sceneId ?? undefined}
       data-paused={view.gear?.paused ? "true" : "false"}
-      data-volume={view.gear?.volume ?? undefined}
+      data-volume={view.gear?.keptVolume}
     >
       <div className="bt-scroll">
         <div

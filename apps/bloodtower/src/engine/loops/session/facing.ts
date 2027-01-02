@@ -57,8 +57,9 @@ export const towerSideFacing = (facing: TowerFacing, kingdom: KingdomId): DrumSi
 export type SideLight = "on" | "breathe";
 
 /**
- * Every light on the Tower, named once: the north doorways lit, or all of them off. The rest are
- * named too, so no light left from play can be taken for the lit side.
+ * Frame the north doorways with both edges. In ultimatedarktower 7.1.2 base positions
+ * name the side clockwise to its corner: west means NW and north means NE. Only north
+ * has both lit edges and a lit doorway column. Clear every other light in the same write.
  */
 export const sideLights = (light: SideLight | "off"): Record<string, unknown> => ({
   doorway: DRUM_SIDES.flatMap((position) =>
@@ -70,10 +71,13 @@ export const sideLights = (light: SideLight | "off"): Record<string, unknown> =>
   ),
   ledge: ["northeast", "southeast", "southwest", "northwest"].map((position) => ({
     position,
-    style: "off",
+    style: position === "northeast" || position === "northwest" ? light : "off",
   })),
   base: DRUM_SIDES.flatMap((side) =>
-    ["top", "bottom"].map((level) => ({ position: { side, level }, style: "off" })),
+    ["top", "bottom"].map((level) => ({
+      position: { side, level },
+      style: side === "north" || side === "west" ? light : "off",
+    })),
   ),
 });
 

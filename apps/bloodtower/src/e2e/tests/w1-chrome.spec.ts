@@ -1101,10 +1101,10 @@ test(
       await donePanel();
 
       await openPanel("volume");
-      await device.getByRole("button", { name: "Volume 0" }).click();
-      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Volume 0", {
-        timeout: 500,
-      });
+      await device.getByRole("button", { name: "Loud" }).click();
+      await expect(board.locator("[data-volume-state]")).toContainText("Playing Loud");
+      await expect(device.getByRole("button", { name: "Keep" })).toBeDisabled();
+      await expect(device.getByRole("button", { name: "Done", exact: true })).toBeDisabled();
       await device.getByRole("button", { name: "Keep" }).click();
       await expect(boardMain).toHaveAttribute("data-volume", "0");
       await donePanel();

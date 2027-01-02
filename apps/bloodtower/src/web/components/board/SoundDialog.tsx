@@ -1,5 +1,8 @@
-import type { CSSProperties } from "react";
+import type { GearView, OfferedAction } from "bloodtower-protocols";
+import { type CSSProperties, useState } from "react";
+import { VOLUME_NAMES } from "../../../protocols/v2/views.ts";
 import { CHANNELS, type Channel, type Levels } from "../../lib/audio/levels.ts";
+import { VOLUME_LINE } from "../../lib/volumeTest.ts";
 import { DialogFrame } from "./DialogFrame";
 
 export { levelToGain } from "../../lib/audio/levels.ts";
@@ -76,5 +79,127 @@ export function SoundDialog({
         </button>
       </DialogFrame>
     </div>
+  );
+}
+
+export function TowerVolumeStatus({ gear }: { gear: GearView | undefined }) {
+  const preview = gear?.previewVolume;
+  const kept = gear?.keptVolume;
+  return (
+    <p className="mt-2 text-base text-[var(--bt-muted)]" data-volume-state="" role="status">
+      {kept === undefined
+        ? "Recommended default is Quiet. No level kept yet."
+        : `Kept level is ${VOLUME_NAMES[kept]}.`}{" "}
+      Tower speaker reading unavailable. TV levels are separate.
+      {gear?.volumeBusy
+        ? preview === undefined
+          ? " Waiting for the Tower to respond."
+          : ` Playing ${VOLUME_NAMES[preview]}…`
+        : preview === undefined
+          ? ""
+          : ` Previewed ${VOLUME_NAMES[preview]}. Tap Keep or try another level.`}
+    </p>
+  );
+}
+
+/** The iPad only asks the host to play a sample. No audio starts on this device. */
+export function TowerVolumeSelector({
+  gear,
+  live,
+  actions,
+  settings,
+  onAct,
+}: {
+  gear: GearView | undefined;
+  live: boolean;
+  settings?: boolean;
+  actions?: OfferedAction[];
+  onAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const enabled = live && gear?.towerConnected === true && !gear.volumeBusy;
+  const preview = gear?.previewVolume;
+  const canKeep = settings
+    ? preview !== undefined
+    : actions?.some((a) => a.actionId === "volume-keep" && a.open);
+  return (
+    <>
+      <p className="bt-kicker" data-volume-scope="tower">
+        Tower volume
+      </p>
+      <p className="mt-2 text-lg" data-step-instruction="">
+        {VOLUME_LINE}
+      </p>
+      <TowerVolumeStatus gear={gear} />
+      <div className="mt-6 flex flex-col gap-3">
+        {VOLUME_NAMES.map((name, level) => {
+          const prompt = `volume-${level}`;
+          const picked = preview === level;
+          const offered = settings || actions?.some((a) => a.promptId === prompt && a.open);
+          return (
+            <button
+              key={name}
+              type="button"
+              className="bt-secondary"
+              data-prompt-id={prompt}
+              data-action-id="volume-play"
+              data-action="volume-play"
+              aria-pressed={picked}
+              data-selected={picked ? "true" : "false"}
+              disabled={!enabled || !offered}
+              onClick={() => {
+                setConfirm(false);
+                if (settings) onAct("gear", "pick", { volume: level, pick: name });
+                else onAct(prompt, "volume-play");
+              }}
+            >
+              {name}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="bt-primary"
+          disabled={!enabled || !canKeep}
+          data-prompt-id="volume-keep"
+          data-action-id="volume-keep"
+          data-action="volume-keep"
+          onClick={() =>
+            settings
+              ? onAct("gear", "keep-volume", { volume: preview })
+              : onAct("volume-keep", "volume-keep")
+          }
+        >
+          Keep
+        </button>
+        {!settings && gear?.volumeFailed ? (
+          confirm ? (
+            <>
+              <p>Go on without the Tower for everyone?</p>
+              <button
+                type="button"
+                className="bt-secondary"
+                disabled={!live}
+                onClick={() => onAct("volume-without", "go-on-without")}
+              >
+                Yes, go on without the Tower
+              </button>
+              <button type="button" className="bt-secondary" onClick={() => setConfirm(false)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="bt-secondary"
+              disabled={!live}
+              onClick={() => setConfirm(true)}
+            >
+              Go on without the Tower
+            </button>
+          )
+        ) : null}
+      </div>
+    </>
   );
 }

@@ -57,6 +57,7 @@ const boot = async (options: { tower?: boolean; lights?: () => Promise<never> } 
   const changes = { count: 0 };
   const make = () =>
     createCoreSession({
+      previewHoldMs: 0,
       sessionId: "session-1",
       seed: "purse-reveal",
       stories: [TEST_STORY],

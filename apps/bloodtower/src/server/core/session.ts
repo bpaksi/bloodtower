@@ -25,6 +25,7 @@ import {
   skullCountEventV1,
 } from "../../engine/loops/session/events.ts";
 import { facingAt, lightsASide } from "../../engine/loops/session/facing.ts";
+import { clearPanel } from "../../engine/loops/session/gear.ts";
 import type { ShellStory } from "../../engine/loops/session/pack.ts";
 import {
   DRUM_ORDER,
@@ -33,10 +34,16 @@ import {
   ensurePieceCheckOffers,
   trappedAtContinue,
 } from "../../engine/loops/session/pieceCheck.ts";
-import { pauseQuitPrompt } from "../../engine/loops/session/reconnect.ts";
+import { pauseQuitPrompt, TOWER_PICK_WITHOUT } from "../../engine/loops/session/reconnect.ts";
 import { isChoosing } from "../../engine/loops/session/screens.ts";
 import { skullDropRefusal } from "../../engine/loops/session/skullDrops.ts";
-import { GAME_START_SOUND } from "../../engine/loops/session/sound.ts";
+import {
+  GAME_START_SOUND,
+  previewPending,
+  towerPlaysVolume,
+  VOLUME_TEST_SOUND,
+  volumeStepOn,
+} from "../../engine/loops/session/sound.ts";
 import {
   initialShellState,
   SHELL_ENGINE_VERSION,
@@ -60,7 +67,7 @@ import type {
   PackedLine,
   StageBeatView,
 } from "../../protocols/v2/index.ts";
-import { AUTO_ADVANCE_MS, TV_DELAY_STEPS } from "../../protocols/v2/views.ts";
+import { AUTO_ADVANCE_MS, TV_DELAY_STEPS, VOLUME_NAMES } from "../../protocols/v2/views.ts";
 import { projectGameStats } from "../events/gameStats.ts";
 import { type PressKind, parseHostPayload } from "../events/kinds.ts";
 import type { EventStore } from "../events/store.ts";
@@ -69,6 +76,7 @@ import { resolvePackId } from "../pack/aliases.ts";
 import type { CompiledPack } from "../pack/runtime.ts";
 import type { Clock } from "../timing/clock.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
+import { createPressedSounds } from "../tower/sounds.ts";
 import {
   DEMO_GLOW,
   DEMO_LINE_ENV,
@@ -138,6 +146,8 @@ export type CoreSessionOptions = {
   waitTimer?: (fire: () => void, ms: number, waitId: string) => () => void;
   /** How long the TV has the starting purse to itself (#1185). Omitted, no time: the host sets it. */
   purseRevealMs?: number;
+  /** Tests can shorten the estimated sample tail. Real hosts use LEVEL_SPACING_MS. */
+  previewHoldMs?: number;
   /**
    * TEST ONLY (C3/20): lets `applyTestSeed` change the running game. Production never sets it,
    * and no protocol message reaches it.
@@ -649,8 +659,98 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     return true;
   };
 
+  let volumeFailed = false;
+  const sounds = createPressedSounds({
+    tower: options.tower,
+    log: options.log,
+    ...(options.previewHoldMs !== undefined ? { holdMs: options.previewHoldMs } : {}),
+    beforeTower: () => (stageTower.busy() ? stageTower.settled() : undefined),
+    allowed: ({ source, deviceId, volume }) => {
+      if (!towerPlaysVolume(state)) return false;
+      if (source === "opening")
+        return state.screen === "play" && !state.pause && !state.sessionEnded;
+      if (source === "settings")
+        return (
+          state.gearPanel === "volume" &&
+          state.gearOwner === deviceId &&
+          state.gearPreviewVolume === volume
+        );
+      return volumeStepOn(state) && state.sound[deviceId]?.pending === volume;
+    },
+    refresh: options.onChange,
+    queue: (task) => {
+      applyQueue = applyQueue.then(task).catch((error: unknown) => {
+        options.log.error("core-apply", `Tower sound result failed: ${String(error)}`);
+      });
+    },
+    finish: ({ source, deviceId, volume }, result) => {
+      const connected = options.tower.snapshot().connection === "connected";
+      const ok = result === "ok" && connected;
+      if (source === "startup") {
+        volumeFailed = !ok;
+        enqueue({ kind: "volume-result", v: 1, deviceId, level: volume, ok }, null);
+      } else if (source === "settings") {
+        if (!ok && state.gearPanel === "volume" && state.gearOwner === deviceId)
+          state = { ...state, gearPicked: null, gearPreviewVolume: null };
+        options.onChange();
+      }
+      if (!ok) {
+        const subject = source === "opening" ? "its opening sound" : "that volume";
+        const message = !connected
+          ? `Tower connection unavailable during ${subject}. Nothing was retried.`
+          : result === "unanswered"
+            ? `The Tower did not confirm ${subject}. Nothing was retried.`
+            : `The Tower did not play ${subject}. Nothing was retried.`;
+        options.onDeviceError?.(deviceId, "tower-command-failed", message);
+      }
+    },
+  });
+
+  // Check at application time, including presses from another iPad already in the queue.
+  // Replay bypasses this guard: the log has the confirmed Keep but no ephemeral gear picks.
+  const refuseVolume = (event: ShellEvent) => {
+    const busy = sounds.active() !== null || previewPending(state);
+    if (event.kind === "volume-play" || event.kind === "volume-answer") {
+      return busy || state.gearPanel !== null || !towerPlaysVolume(state);
+    }
+    if (event.kind === "gear") {
+      if (event.action === "open" && event.item === "volume")
+        return !towerPlaysVolume(state) || busy;
+      if (
+        event.action === "keep-volume" ||
+        (event.action === "pick" && event.volume !== undefined)
+      ) {
+        return (
+          busy ||
+          !towerPlaysVolume(state) ||
+          state.gearPanel !== "volume" ||
+          state.gearOwner !== event.deviceId ||
+          (event.action === "keep-volume" &&
+            (state.gearPreviewVolume === null ||
+              (event.volume !== undefined && event.volume !== state.gearPreviewVolume)))
+        );
+      }
+      if (event.action === "done" && event.item === "tower" && event.pick === TOWER_PICK_WITHOUT)
+        return (
+          state.gearPanel !== null || !volumeFailed || !volumeStepOn(state) || sounds.waiting()
+        );
+      if (state.gearPanel === "volume")
+        return state.gearOwner !== event.deviceId || sounds.waiting();
+    }
+    return volumeStepOn(state) && busy && (event.kind === "focus-story" || event.kind === "press");
+  };
+
   const apply = async (queued: ShellEvent, deviceId: string | null, ack?: PressAck) => {
     if (nightOver) return;
+    if (refuseVolume(queued)) {
+      options.log.debug(
+        "volume-refused",
+        `Ignored ${queued.kind} outside the available volume controls.`,
+      );
+      ack?.bump();
+      if (deviceId) options.onDeviceAck?.(deviceId);
+      return;
+    }
     if (heldForCount(queued, deviceId)) {
       options.log.debug("skull-count-holds", `Held a ${queued.kind} while the skulls are counted.`);
       ack?.bump();
@@ -711,6 +811,36 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     }
     const result = stepShell(state, event);
     state = result.state;
+    if (event.kind === "gear" && event.action === "keep-volume") {
+      state = { ...state, gearPicked: null, gearPreviewVolume: null };
+    }
+    if (
+      event.kind === "device-drop" &&
+      state.gearPanel === "volume" &&
+      state.gearOwner === event.deviceId
+    ) {
+      clearPanel(state);
+    }
+    if (event.kind === "tower-snapshot" && event.tower.connection !== "connected") {
+      const active = sounds.active();
+      if (active && sounds.waiting()) {
+        options.onDeviceError?.(
+          active.deviceId,
+          "tower-command-failed",
+          "Tower connection lost during the sound. Nothing was retried.",
+        );
+      }
+      sounds.cancel();
+      // stepShell may already have paused for tower-lost. The cancelled preview
+      // won't send a result, so release its lock without resetting other iPads.
+      if (previewPending(state)) {
+        const completed = Object.entries(state.sound).filter(([, sound]) => sound.pending === null);
+        state = { ...state, sound: Object.fromEntries(completed) };
+      }
+      if (volumeStepOn(state)) volumeFailed = true;
+      if (state.gearPanel === "volume") clearPanel(state);
+    }
+    if (!volumeStepOn(state)) volumeFailed = false;
     for (const line of result.logs ?? []) options.log.debug(line.code, line.message);
     let logged: ShellEvent = event;
     if (event.kind === "gear" && event.action === "done") {
@@ -803,6 +933,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           towerWithout: playWithout,
           // Tonight's answer, never the saved night's: the Tower was set out again since.
           facing: live.facing,
+          keptVolume: live.keptVolume ?? state.keptVolume,
+          towerVolume: live.keptVolume !== null ? live.towerVolume : state.towerVolume,
           games: live.games,
         };
         const hadPieceCheck = state.pieceCheck !== null;
@@ -967,14 +1099,60 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       // The TV rolls on the press. It never waits for the Tower to answer, or to fail.
       options.onChange();
     }
+    // These sounds must never hold the session queue. Their press is acknowledged now,
+    // so a silent Tower cannot delay Skip, the opening clock, or a lost-link snapshot.
+    if (
+      event.kind === "gear" &&
+      event.action === "pick" &&
+      event.volume !== undefined &&
+      state.gearPanel === "volume" &&
+      state.gearPreviewVolume === event.volume
+    ) {
+      sounds.start({ source: "settings", deviceId: event.deviceId, volume: event.volume });
+    }
     const toRun = shellEffects.filter((effect) => {
       if (effect.kind === "view-refresh") return false;
-      if (effect.kind !== "tower-command" || !stageTower.leavesOut(effect)) return true;
-      options.log.debug(
-        "stage-tower-voice",
-        `The cue ${effect.capabilityId} is left out: its beat has its own Tower clip.`,
-      );
-      return false;
+      if (effect.kind !== "tower-command") return true;
+      if (stageTower.leavesOut(effect)) {
+        options.log.debug(
+          "stage-tower-voice",
+          `The cue ${effect.capabilityId} is left out: its beat has its own Tower clip.`,
+        );
+        return false;
+      }
+      if (effect.capabilityId === "sound.play-stateful") {
+        const { soundIndex, volume } = effect.params;
+        if (sounds.active()) {
+          options.log.warn(
+            "tower-sound-busy",
+            `Skipped sound #${soundIndex} while the Tower was answering a sound.`,
+          );
+          return false;
+        }
+        if (
+          deviceId &&
+          typeof volume === "number" &&
+          ((event.kind === "press" &&
+            before.screen === "setup" &&
+            state.screen === "play" &&
+            soundIndex === GAME_START_SOUND) ||
+            (event.kind === "volume-play" && soundIndex === VOLUME_TEST_SOUND))
+        ) {
+          volumeFailed = false;
+          const opening = event.kind !== "volume-play";
+          const moment = state.openingIndex;
+          sounds.start(
+            {
+              source: opening ? "opening" : "startup",
+              deviceId,
+              volume,
+            },
+            () => !opening || state.openingIndex === moment,
+          );
+          return false;
+        }
+      }
+      return true;
     });
     let outcomes: Awaited<ReturnType<typeof runShellEffects>>;
     try {
@@ -1018,7 +1196,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       if (effect.code === "invalid-state") tellDevice(effect.message, effect.code, target);
       else tellDevice(`${effect.message} (${effect.code})`, "invalid-state", target);
     }
-    // Contract (#664, #828): a press owns one ack. The first forwarding outcome (volume-result,
+    // Contract (#664, #828): a press owns one ack. The first forwarding outcome (
     // piece-check-drum-result or tower-result) takes it and `forward()` marks it settled, so any
     // later follow-up in the same apply carries none.
     // Tested in `acked.test.ts`: a single forwarded follow-up (`tower-result`) bumps `acked`
@@ -1033,24 +1211,6 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     };
     for (const outcome of outcomes) {
       const ok = outcome.result === "ok";
-      if (outcome.capabilityId === "sound.play-stateful" && event.kind === "volume-play") {
-        // Only the volume step waits on this sound; Keep opens once the tower has played it.
-        enqueue(
-          { kind: "volume-result", v: 1, deviceId: event.deviceId, level: event.level, ok },
-          null,
-          forwardAck(),
-        );
-        if (!ok) tellDevice("The tower did not play that volume. Nothing was retried.");
-        continue;
-      }
-      if (
-        outcome.capabilityId === "sound.play-stateful" &&
-        outcome.params.soundIndex === GAME_START_SOUND
-      ) {
-        // CUE-001: the story starts whatever the Tower did, and the iPad that pressed hears of it.
-        if (!ok) tellDevice("The Tower did not play its opening sound. Nothing was retried.");
-        continue;
-      }
       if (outcome.capabilityId === "lighting.sequence") {
         // The starting purse's Spin (CU/15) or the defeat light (CUE-003, C3/16): the game state
         // stays set whatever the lights did, and any failure is told to the iPad (decision 0003).
@@ -1391,6 +1551,40 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   enqueue({ kind: "start-session", v: 1, sessionId: options.sessionId, seed: options.seed }, null);
   enqueue({ kind: "tower-snapshot", v: 1, tower: options.tower.snapshot() }, null);
 
+  const showVolume = <T extends DeviceView | BoardView>(view: T, deviceId?: string): T => {
+    if (!view.gear || (!volumeStepOn(state) && state.gearPanel !== "volume")) return view;
+    const active = sounds.active();
+    const busy = active !== null;
+    const own = deviceId ? state.sound[deviceId] : undefined;
+    const preview = active
+      ? sounds.waiting() && active.source !== "opening"
+        ? active.volume
+        : undefined
+      : state.gearPanel === "volume"
+        ? state.gearPreviewVolume
+        : own?.played;
+    return {
+      ...view,
+      gear: {
+        ...view.gear,
+        ...(preview != null ? { previewVolume: preview } : {}),
+        ...(busy ? { volumeBusy: true } : {}),
+        ...(volumeFailed ? { volumeFailed: true } : {}),
+        ...(state.gearPanel === "volume"
+          ? { picked: preview == null ? null : (VOLUME_NAMES[preview] ?? null) }
+          : {}),
+      },
+      actions:
+        busy && volumeStepOn(state)
+          ? view.actions.map((action) => ({
+              ...action,
+              open: false as const,
+              reason: "Wait for the Tower sample.",
+            }))
+          : view.actions,
+    };
+  };
+
   const tvDelayOn = (panel: string | null) =>
     panel === "tv-delay" ? { tvDelayMs: options.tvDelayMs?.() ?? 0 } : {};
 
@@ -1485,6 +1679,14 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       if (actionId === "volume-play" && /^volume-[012]$/.test(promptId)) {
         const level = Number(promptId.slice("volume-".length));
         enqueue({ kind: "volume-play", v: 1, deviceId, level }, deviceId, deviceId);
+        return;
+      }
+      if (promptId === "volume-without" && actionId === "go-on-without") {
+        enqueue(
+          { kind: "gear", v: 1, action: "done", item: "tower", pick: TOWER_PICK_WITHOUT, deviceId },
+          deviceId,
+          deviceId,
+        );
         return;
       }
       if (promptId === "volume-keep" && actionId === "volume-keep") {
@@ -1620,7 +1822,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     },
     projectBoard: (join) => {
       const view = projectShellView(state, openGameStats());
-      const board = heldForPurse(project(view, { kind: "board" }));
+      const board = showVolume(heldForPurse(project(view, { kind: "board" })));
       return {
         ...board,
         ...(board.gear
@@ -1640,7 +1842,10 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       };
     },
     projectDevice: (deviceId) => {
-      const shown = heldForPurse(project(projectShellView(state), { kind: "device", deviceId }));
+      const shown = showVolume(
+        heldForPurse(project(projectShellView(state), { kind: "device", deviceId })),
+        deviceId,
+      );
       const view = shown.gear
         ? { ...shown, gear: { ...shown.gear, ...tvDelayOn(shown.gear.panel) } }
         : shown;
@@ -1858,6 +2063,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     endNight: async () => {
       const ending = applyQueue.then(() => {
         nightOver = true;
+        sounds.close();
         void stageTower.close();
         if (!state.sessionEnded || !endRecorded) {
           writeStateCheckpoint({ ...state, sessionEnded: true });
@@ -1876,6 +2082,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       }
     },
     cancelDisconnects: () => {
+      sounds.close();
       void stageTower.close();
       waitCancel?.();
       waitCancel = undefined;

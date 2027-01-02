@@ -60,11 +60,10 @@ describe("Pick story opens on the volume step on the connect track (CU/11 EV-01,
     for (const id of ["ipad-0", "ipad-1"]) {
       expect(labels(state, id)).toEqual([
         "Choose Proving Grounds",
-        "Volume 0",
-        "Volume 1",
-        "Volume 2",
+        "Loud",
+        "Medium",
+        "Quiet",
         "Keep (disabled)",
-        "Try another",
       ]);
     }
     expect(boardLine(state)?.id).toBe("volume-line");
@@ -142,6 +141,30 @@ describe("Pick story opens on the volume step on the connect track (CU/11 EV-01,
     }).state;
     expect(labels(failed, "ipad-0")).toContain("Keep (disabled)");
     expect(stepShell(failed, answer("ipad-0", "keep")).state.keptVolume).toBeNull();
+  });
+
+  it("one speaker locks both iPads, including an earlier preview waiting to be kept", () => {
+    const { state } = run([
+      ...enterConnectEvents(),
+      { kind: "device-join", v: 1, deviceId: "ipad-1" },
+      play("ipad-1", 1),
+      { kind: "volume-result", v: 1, deviceId: "ipad-1", level: 1, ok: true },
+      play("ipad-0", 0),
+    ]);
+    expect(labels(state, "ipad-1")).toContain("Medium (disabled)");
+    expect(labels(state, "ipad-1")).toContain("Keep (disabled)");
+    expect(
+      stepShell(state, play("ipad-1", 2)).effects.filter((e) => e.kind === "tower-command"),
+    ).toEqual([]);
+    expect(stepShell(state, answer("ipad-1", "keep")).state.keptVolume).toBeNull();
+  });
+
+  it("an unavailable Tower never counts as a preview or an implicit Keep", () => {
+    const { state } = run(enterConnectEvents());
+    const pressed = stepShell({ ...state, towerLinked: false }, play("ipad-0", 0));
+    expect(pressed.state.sound).toEqual({});
+    expect(labels(pressed.state, "ipad-0")).toContain("Loud (disabled)");
+    expect(stepShell(pressed.state, answer("ipad-0", "keep")).state.keptVolume).toBeNull();
   });
 
   it("a second volume press while the tower is playing sends nothing", () => {
