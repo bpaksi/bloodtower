@@ -384,7 +384,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
     const game = await realGame(
       `${SEED}~test-at:N-dayside~test-quest:N-dayside=curse~test-named:hero-a=feral+lost`,
     );
-    await game.act("enter--hero-a--N-dayside--0", "enter");
+    await game.act("enter--hero-a--N-dayside", "enter");
     const questOpt = pressable(game).find((a) => a.promptId.endsWith("--pick--quest"));
     if (!questOpt) throw new Error("Expected quest option.");
     await game.act(questOpt.promptId, questOpt.actionId);
@@ -798,7 +798,7 @@ describe("C3/16 outcome scene (win or loss)", () => {
         `${SEED}~test-at:N-dayside~test-quest:N-dayside=curse~test-named:hero-a=feral+lost`,
         { hints: "on" },
       );
-      await corruptionGame.act("enter--hero-a--N-dayside--0", "enter");
+      await corruptionGame.act("enter--hero-a--N-dayside", "enter");
       expect(corruptionGame.session.state().hint).toBe("hint.first-building");
       await endActiveHint(corruptionGame);
       const questOpt = pressable(corruptionGame).find((a) => a.promptId.endsWith("--pick--quest"));

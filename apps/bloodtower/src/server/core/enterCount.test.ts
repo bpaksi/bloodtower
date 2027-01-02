@@ -196,7 +196,7 @@ describe("games saved before Enter asked (#1221)", () => {
     expect(boardOf(session).table?.building?.skulls).toBe(1);
   });
 
-  it("a save made in the opening starts day 1 with the new question", async () => {
+  it("a save made in the opening starts day 1 with direct Enter at full supply, and asks 0..3 when skulls are out", async () => {
     const t = table({ allowTestSeed: true });
     loadSave(t, log.autosave, log.checkpoint, log.events, log.checkpoint.afterEventSeq);
     const session = await t.boot();
@@ -204,6 +204,17 @@ describe("games saved before Enter asked (#1221)", () => {
     await seat.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
     await session.applyTestSeed(`~test-at:${BAZAAR}`);
     await t.endWait(session);
-    expect(openOffers(session, "enter")).toHaveLength(4);
+    // #1528: provably empty building on Day 1 offers direct Enter.
+    expect(openOffers(session, "enter")).toHaveLength(1);
+
+    // Once skulls have left the reserve before the turn opens, Enter asks 0..3.
+    const t2 = table({ allowTestSeed: true });
+    loadSave(t2, log.autosave, log.checkpoint, log.events, log.checkpoint.afterEventSeq);
+    const session2 = await t2.boot();
+    const seat2 = await goOn(session2);
+    await seat2.act(OPENING_SKIP_PROMPT, OPENING_SKIP_ACTION);
+    await session2.applyTestSeed(`~test-supply:15~test-at:${BAZAAR}`);
+    await t2.endWait(session2);
+    expect(openOffers(session2, "enter")).toHaveLength(4);
   });
 });

@@ -623,3 +623,60 @@ describe("saves (#1188)", () => {
     expect(clockOf(again).supply).toBe(left);
   });
 });
+
+describe("first dusk placement wait and corrections (#1511)", () => {
+  it("uninterrupted countdown after Already dropped starts Day 2 with one valid count", async () => {
+    const { t, session, seat } = await start();
+    const reserve = clockOf(session).supply;
+    await toLastTurn(t, session, seat);
+    await press(session, seat, "skull-in--");
+    expect(dayPhaseOf(session)).toBe("skull-put");
+    expect(boardOf(session).table?.skull?.note).toContain("No press needed");
+    expect(boardOf(session).table?.skull?.note).toContain("automatically");
+    // Only correction offers stand during the placement wait; no Continue is needed.
+    expect(has(session, "skull-undo--")).toBe(true);
+    expect(has(session, "skull-fell--")).toBe(true);
+    expect(offers(session).some((row) => row.actionId === "continue")).toBe(false);
+    // Uninterrupted countdown finishes and starts Day 2.
+    expect(await t.endWait(session)).toMatch(/^skull-put-day-1-/);
+    expect(dayOf(session)).toBe(2);
+    expect(clockOf(session).supply).toBe(reserve - 1);
+  });
+
+  it("undo returns to the drop request and recounting starts Day 2 after the wait", async () => {
+    const { t, session, seat } = await start();
+    const reserve = clockOf(session).supply;
+    await toLastTurn(t, session, seat);
+    await press(session, seat, "skull-in--");
+    expect(dayPhaseOf(session)).toBe("skull-put");
+
+    // Pressing Not a skull undoes the count and returns to skull-prompt.
+    await press(session, seat, "skull-undo--");
+    expect(dayPhaseOf(session)).toBe("skull-prompt");
+    expect(clockOf(session).supply).toBe(reserve);
+    expect(has(session, "skull-in--")).toBe(true);
+
+    // Recounting with Already dropped re-enters skull-put and proceeds to Day 2.
+    await press(session, seat, "skull-in--");
+    expect(dayPhaseOf(session)).toBe("skull-put");
+    expect(clockOf(session).supply).toBe(reserve - 1);
+    await t.endWait(session);
+    expect(dayOf(session)).toBe(2);
+    expect(clockOf(session).supply).toBe(reserve - 1);
+  });
+
+  it("opening and backing out of the fallen-building choice leaves no building fallen and Day 2 starts", async () => {
+    const { t, session, seat } = await start();
+    const reserve = clockOf(session).supply;
+    await toLastTurn(t, session, seat);
+    await press(session, seat, "skull-in--");
+    expect(dayPhaseOf(session)).toBe("skull-put");
+    // Fallen building picker data is offered, and backing out sends no skull-fell press.
+    expect(has(session, "skull-fell--")).toBe(true);
+    expect(clockOf(session).nightFallen ?? []).toEqual([]);
+    await t.endWait(session);
+    expect(dayOf(session)).toBe(2);
+    expect(clockOf(session).supply).toBe(reserve - 1);
+    expect(clockOf(session).nightFallen ?? []).toEqual([]);
+  });
+});

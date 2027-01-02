@@ -44,7 +44,8 @@ export const COPY = {
   rewardHero: "Who takes the reward?",
   next: "Next",
   curePick: "Who does this?",
-  restPrompt: "How many spaces will you move?",
+  restWho: "Who will rest?",
+  restPrompt: "How many moves will you spend resting?",
   restResult: "You rest and recover.",
   cureResult: "The corruption is lifted.",
   giveBack: "You can hold four virtues. Give one back.",
@@ -352,11 +353,27 @@ export const buildingModel = (
       ...base,
       prompt:
         step.pick === "rest"
-          ? COPY.restPrompt
+          ? COPY.restWho
           : step.pick === "buy-potion"
             ? COPY.buyPotionWho
             : COPY.curePick,
       options: heroes.map((heroId) => {
+        if (step.pick === "rest") {
+          const hp = clock ? heroSheet(clock, heroId).hp : undefined;
+          const perMove = ensurePicks(play).tuning.restHitPoints;
+          const detail = hp
+            ? hp.hp >= hp.max
+              ? `HP ${hp.hp}/${hp.max} · full HP (0 HP gained)`
+              : `HP ${hp.hp}/${hp.max} · +${perMove} HP per move`
+            : "HP unavailable";
+          return {
+            promptId: buildPromptId(group, serial, "who", heroId),
+            actionId: "build" as const,
+            label: nameOf(heroId),
+            detail,
+            enabled: true,
+          };
+        }
         if (step.pick !== "cure") {
           return {
             promptId: buildPromptId(group, serial, "who", heroId),
@@ -397,17 +414,43 @@ export const buildingModel = (
 
   if (step.kind === "rest-moves") {
     // A pending free pick waives one move, so one more than the moves left can be rested (DEC-946).
-    const bonus = freePickPending(play, group) ? 1 : 0;
-    const most = Math.min(Math.max(0, movesOf(local) + bonus), 12);
+    const freePick = freePickPending(play, group);
+    const bonus = freePick ? 1 : 0;
+    const available = movesOf(local);
+    const most = Math.min(Math.max(0, available + bonus), 12);
+    const hp = clock ? heroSheet(clock, step.heroId).hp : undefined;
+    const perMove = ensurePicks(play).tuning.restHitPoints;
+    const hero = nameOf(step.heroId);
+    const atFull = hp !== undefined && hp.hp >= hp.max;
+    const prompt = atFull
+      ? `How many moves will ${hero} spend resting? Already at full HP (${hp.hp}/${hp.max}) — resting heals 0 HP.`
+      : hp !== undefined
+        ? `How many moves will ${hero} spend resting? (${hp.hp}/${hp.max} HP · ${plural(available, "move")} left)`
+        : `How many moves will ${hero} spend resting? (${plural(available, "move")} left)`;
     return {
       ...base,
-      prompt: COPY.restPrompt,
-      options: Array.from({ length: most }, (_, index) => ({
-        promptId: buildPromptId(group, serial, "moves", String(index + 1)),
-        actionId: "build" as const,
-        label: String(index + 1),
-        enabled: true,
-      })),
+      prompt,
+      options: Array.from({ length: most }, (_, index) => {
+        const count = index + 1;
+        const spent = movesNeeded(play, group, "rest", count);
+        const remaining = Math.max(0, available - spent);
+        const benefit = hp
+          ? atFull
+            ? `0 HP gained (full HP ${hp.hp}/${hp.max})`
+            : `+${Math.min(hp.max - hp.hp, count * perMove)} HP (${hp.hp}→${Math.min(hp.max, hp.hp + count * perMove)}/${hp.max})`
+          : `+${count * perMove} HP (HP unavailable)`;
+        const leftText =
+          remaining === 0 && !freePick
+            ? "0 moves left (ends turn)"
+            : `${plural(remaining, "move")} left`;
+        return {
+          promptId: buildPromptId(group, serial, "moves", String(count)),
+          actionId: "build" as const,
+          label: String(count),
+          detail: `${benefit} · ${leftText}`,
+          enabled: true,
+        };
+      }),
     };
   }
 

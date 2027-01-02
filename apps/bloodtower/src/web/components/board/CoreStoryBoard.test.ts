@@ -1348,3 +1348,105 @@ describe("The Ruined Keep's cold open (DEC-1038, #1384)", () => {
     expect(at("cold-open.02~vo-02")).not.toContain("bt-cold-open-speaker");
   });
 });
+
+describe("first-turn TV readability at 1024x600 (#1523)", () => {
+  const firstTurnView = (over: Partial<NonNullable<BoardView["table"]>> = {}): BoardView =>
+    ({
+      screen: "play",
+      levels: [join, { id: "play", label: "play", shows: "Day 1" }],
+      heroes,
+      narration: null,
+      actions: [],
+      table: {
+        chapter: "Chapter 1",
+        chapterTitle: "Chapter 1: The Ruined Keep",
+        day: 1,
+        phase: "turn",
+        daysLeft: 22,
+        threat: 1,
+        actingGroup: "Tilda, Silas",
+        movesLeft: 3,
+        seals: { broken: 0, total: 4 },
+        quests: { completed: 0, total: 3 },
+        purse: 20,
+        groups: [
+          {
+            groupId: "hero-a",
+            heroName: "Tilda, Silas",
+            spaceId: "N-egans-end",
+            spaceName: "Egan's End",
+            kingdom: "N",
+            kingdomLabel: "North",
+            building: "village",
+            fallen: false,
+            heroes: [
+              { heroId: "hero-a", heroName: "Tilda", hp: { hp: 9, max: 9 }, corruptions: 0 },
+              { heroId: "hero-b", heroName: "Silas", hp: { hp: 8, max: 10 }, corruptions: 0 },
+            ],
+          },
+        ],
+        leads: [
+          {
+            questId: "herald",
+            name: "The Herald",
+            spaceId: "N-egans-end",
+            spaceName: "Egan's End",
+            kingdom: "N",
+            kingdomLabel: "North",
+            spaces: 0,
+          },
+        ],
+        objectives: {
+          current: "Speak with Tomas at Egan's End.",
+          side: null,
+          goal: "End the Warden's hold on the Keep.",
+          goalChanged: false,
+        },
+        skullCue: {
+          state: "ready",
+          text: "The Tower is ready for a skull. Drop it to end the day.",
+        },
+        ...over,
+      },
+    }) as BoardView;
+
+  it("shows chapter, day, and non-repeated phase with clear quest, location, HP, skull cue and objectives", () => {
+    const markup = html(firstTurnView());
+    expect(markup).toContain("Chapter 1: The Ruined Keep");
+    expect(markup).toContain(">Day 1<");
+    expect(markup).toContain('data-day-phase="turn">Turns<');
+    expect(markup).not.toContain('data-day-phase="turn">Day<');
+    expect(markup).toContain('data-lead-kind="quest">Quest<');
+    expect(markup).toContain("The Herald");
+    expect(markup).toContain("Egan&#x27;s End");
+    expect(markup).toContain("HP 9/9");
+    expect(markup).toContain("HP 8/10");
+    expect(markup).toContain("The Tower is ready for a skull.");
+    expect(markup).toContain("Speak with Tomas at Egan&#x27;s End.");
+  });
+
+  it("handles dawn, movement, village and dusk phases with long labels", () => {
+    for (const [phase, label] of [
+      ["roll", "Dawn"],
+      ["turn", "Turns"],
+      ["skull", "Dusk"],
+    ] as const) {
+      const markup = html(
+        firstTurnView({
+          phase,
+          chapterTitle: "Chapter 2: The Long Shadow Over the Northern Marches",
+        }),
+      );
+      expect(markup).toContain(`data-day-phase="${phase}">${label}<`);
+      expect(markup).toContain("Chapter 2: The Long Shadow Over the Northern Marches");
+    }
+  });
+
+  it("defines 1024x600 responsive rules, corner-aligned flourish, and softened lantern glow in board.css", () => {
+    const css = readFileSync(joinPath(import.meta.dirname, "board.css"), "utf8");
+    expect(css).toContain("@media (max-width: 1280px), (max-height: 760px)");
+    expect(css).toContain("right: calc(8 * var(--u));");
+    expect(css).toContain("bottom: calc(8 * var(--u));");
+    expect(css).toContain("inset: -25%;");
+  });
+});

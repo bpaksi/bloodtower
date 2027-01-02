@@ -260,11 +260,12 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   if (actionId === "enter") {
     const [, , spaceId = "", skulls] = promptId.split("--");
     const building = state.play?.content.board.spaceById.get(spaceId)?.building;
-    const enter = building ? `Enter ${buildingTitle(building)}` : "Enter";
-    // The press answers "How many skulls are here?" (DEC-1003).
+    const title = building ? buildingTitle(building) : null;
+    const enter = title ? `Enter ${title}` : "Enter";
+    // The press answers "How many skulls are here?" and enters the building (#1528, DEC-1003).
     return skulls === undefined
       ? enter
-      : `${enter}, ${skulls} ${skulls === "1" ? "skull" : "skulls"}`;
+      : `${title ? `Tap skulls to enter ${title}` : "Tap skulls to enter"}, ${skulls} ${skulls === "1" ? "skull" : "skulls"}`;
   }
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);

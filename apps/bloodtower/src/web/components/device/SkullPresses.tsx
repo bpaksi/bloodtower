@@ -37,11 +37,36 @@ export function SkullPresses({
   onFell: () => void;
 }) {
   if (!line && !fell && actions.length === 0) return null;
+  const hasDrop = actions.some((action) => action.promptId.startsWith("skull-in--"));
+  const hasUndo = actions.some((action) => action.promptId.startsWith("skull-undo--"));
+  const hasExtra = actions.some(
+    (action) =>
+      action.promptId.startsWith("skull-back--") || action.promptId.startsWith("skull-stuck--"),
+  );
+  const inPlacementWait = !hasDrop && !hasExtra && (hasUndo || fell);
+  const guidance = inPlacementWait
+    ? "Place any skull that came out on a building in that kingdom. No press needed — play continues automatically when the wait finishes."
+    : hasDrop
+      ? "Drop the skull into the Tower. Only tap Already dropped if the Tower missed a skull you already dropped."
+      : null;
+  const consequences =
+    hasUndo && fell
+      ? "Corrections only: Not a skull undoes the last count and asks for the drop again. A building fell permanently destroys a building that took its 4th skull."
+      : hasUndo
+        ? "Correction only: Not a skull undoes the last count and asks for the drop again."
+        : fell
+          ? "Only if a building took its 4th skull: A building fell permanently destroys it."
+          : null;
   return (
     <section className="bt-skull-presses" data-skull-presses="" aria-label="Skulls in the Tower">
       {line ? (
         <p className="bt-skull-presses__line" data-skull-cue="" role="status">
           {line}
+        </p>
+      ) : null}
+      {guidance ? (
+        <p className="bt-skull-presses__help" data-skull-guidance="">
+          {guidance}
         </p>
       ) : null}
       <div className="bt-skull-presses__row">
@@ -71,6 +96,11 @@ export function SkullPresses({
           </button>
         ) : null}
       </div>
+      {consequences ? (
+        <p className="bt-skull-presses__consequences" data-skull-consequences="">
+          {consequences}
+        </p>
+      ) : null}
     </section>
   );
 }

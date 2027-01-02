@@ -57,10 +57,10 @@ describe("Enter asks how many skulls are here (#1221)", () => {
         .actions.filter((row) => row.actionId === "enter")
         .map((row) => row.label),
     ).toEqual([
-      "Enter Citadel, 0 skulls",
-      "Enter Citadel, 1 skull",
-      "Enter Citadel, 2 skulls",
-      "Enter Citadel, 3 skulls",
+      "Tap skulls to enter Citadel, 0 skulls",
+      "Tap skulls to enter Citadel, 1 skull",
+      "Tap skulls to enter Citadel, 2 skulls",
+      "Tap skulls to enter Citadel, 3 skulls",
     ]);
     const inside = enterWith(state, 1);
     expect(playOf(inside).groups[0]?.insideBuilding).toBe(true);
@@ -133,6 +133,46 @@ describe("Enter asks how many skulls are here (#1221)", () => {
     const enters = offers(ruin).filter((row) => row.actionId === "enter");
     expect(enters.map((row) => row.promptId)).toEqual([`enter--hero-a--${VILLAGE}`]);
     expect(clockOf(pressOn(ruin, `enter--hero-a--${VILLAGE}`)).visits).toEqual({});
+  });
+
+  it("known zero on first turn offers direct Enter without redundant skull buttons (#1528)", () => {
+    const state = step(reachMoves(), {
+      kind: "test-seed",
+      v: 1,
+      markers: `~test-at:${VILLAGE}~test-event:foes${HP}`,
+    });
+    const fresh = endMoves(state);
+    const enters = projectShellView(fresh).actions.filter((row) => row.actionId === "enter");
+    expect(enters.map((row) => row.promptId)).toEqual([`enter--hero-a--${VILLAGE}`]);
+    expect(enters.map((row) => row.label)).toEqual(["Enter Village"]);
+
+    const inside = pressOn(fresh, `enter--hero-a--${VILLAGE}`);
+    expect(playOf(inside).groups[0]?.insideBuilding).toBe(true);
+    expect(buildingOf(inside)?.skulls).toBe(0);
+    expect(buildingOf(inside)?.movesLeft).toBeGreaterThan(0);
+    expect(menu(inside)).toContain("Cleanse (off)");
+    expect(eventOf(endTurn(leave(inside)))).toBeNull();
+  });
+
+  it("unknown landings never infer zero and still ask 0..3 even at full supply (#1528)", () => {
+    const state = step(reachMoves(), {
+      kind: "test-seed",
+      v: 1,
+      markers: `~test-at:${VILLAGE}~test-event:foes${HP}`,
+    });
+    clockOf(state).landingsUnknown = true;
+    const unknown = endMoves(state);
+    const enters = projectShellView(unknown).actions.filter((row) => row.actionId === "enter");
+    expect(enters.map((row) => row.promptId)).toEqual(
+      [0, 1, 2, 3].map((n) => `enter--hero-a--${VILLAGE}--${n}`),
+    );
+    expect(enters[0]?.label).toBe("Tap skulls to enter Village, 0 skulls");
+
+    // Nonzero answer enables Cleanse and draws an event when left skulled.
+    const inside = pressOn(unknown, `enter--hero-a--${VILLAGE}--2`);
+    expect(buildingOf(inside)?.skulls).toBe(2);
+    expect(menu(inside)).toContain("Cleanse");
+    expect(eventOf(endTurn(leave(inside)))).not.toBeNull();
   });
 });
 

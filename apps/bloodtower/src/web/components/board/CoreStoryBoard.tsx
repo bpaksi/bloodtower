@@ -54,7 +54,7 @@ type DayPhase = NonNullable<NonNullable<BoardView["table"]>["phase"]>;
 const DAY_PHASE_LABELS: Record<DayPhase, string> = {
   regroup: "Regroup",
   roll: "Dawn",
-  turn: "Day",
+  turn: "Turns",
   skull: "Dusk",
   "skull-sim": "Dusk",
   effects: "Night",
@@ -313,9 +313,14 @@ export function CoreStoryBoard({
             Day {table.day}
           </span>
           {table.phase ? (
-            <span className="bt-v4-strip-item" data-day-phase={table.phase}>
-              {DAY_PHASE_LABELS[table.phase]}
-            </span>
+            <>
+              <span className="bt-v4-strip-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="bt-v4-strip-item" data-day-phase={table.phase}>
+                {DAY_PHASE_LABELS[table.phase]}
+              </span>
+            </>
           ) : null}
           {table.seals ? (
             <span

@@ -13,7 +13,15 @@ import { openPieceTask, parsePiecesDone } from "../chapter/pieces.ts";
 import { endFirstMove, groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { closeDetours } from "../chapter/route.ts";
 import { offerPieceTask, pressPieceTask } from "../chapter/sideJobs.ts";
-import { ENTER_COUNTS, isFallen, isGameLost, recordVisit } from "../day/clock.ts";
+import {
+  ENTER_COUNTS,
+  ensureClock,
+  isFallen,
+  isGameLost,
+  knownSkulls,
+  recordVisit,
+  skullsAreOut,
+} from "../day/clock.ts";
 import { dropEndsTurn } from "../day/night.ts";
 import { handleEncounterLeave } from "../encounter/loop.ts";
 import { beginGroupTurn, endGroupTurn, turnHasEnded } from "../encounter/picks.ts";
@@ -147,19 +155,38 @@ export const canEnterHere = (play: PlayState, spaceId: string): boolean => {
   return openQuestAt(play, spaceId) !== null;
 };
 
-/** True where Enter asks for the skulls: a standing building. A wild quest or a ruin has none to count. */
+/**
+ * True when a standing building is provably empty: no skull has left the reserve, landings are not
+ * unknown (after a drop or uncounted restore), and its known count is 0 (never inferred from
+ * unavailable). (#1528)
+ */
+const knownEmptyBuilding = (play: PlayState, spaceId: string): boolean => {
+  if (!play.content.board.spaceById.get(spaceId)?.building || isFallen(play, spaceId)) return false;
+  const clock = ensureClock(play);
+  if (clock.landingsUnknown || skullsAreOut(play)) return false;
+  return knownSkulls(clock, spaceId) === 0;
+};
+
+/** True where Enter asks for the skulls: a standing building whose count is not provably 0. */
 const asksSkulls = (play: PlayState, spaceId: string): boolean =>
-  Boolean(play.content.board.spaceById.get(spaceId)?.building) && !isFallen(play, spaceId);
+  Boolean(play.content.board.spaceById.get(spaceId)?.building) &&
+  !isFallen(play, spaceId) &&
+  !knownEmptyBuilding(play, spaceId);
 
 /** `enter--<group>--<space>`, and `--<skulls>` at a building: the answer is the press (DEC-1003). */
 export const enterPromptId = (groupId: string, spaceId: string, skulls?: number): string =>
   ["enter", groupId, spaceId, ...(skulls === undefined ? [] : [String(skulls)])].join("--");
 
-/** The Enter presses open at a space: one for each count at a standing building, else one. */
+/** The Enter presses open at a space: 0..3 when skulls may be present, else one direct Enter. */
 const enterPrompts = (play: PlayState, groupId: string, spaceId: string) =>
   asksSkulls(play, spaceId)
     ? ENTER_COUNTS.map((skulls) => ({ promptId: enterPromptId(groupId, spaceId, skulls), skulls }))
-    : [{ promptId: enterPromptId(groupId, spaceId), skulls: null }];
+    : [
+        {
+          promptId: enterPromptId(groupId, spaceId),
+          skulls: knownEmptyBuilding(play, spaceId) ? 0 : null,
+        },
+      ];
 
 /**
  * The presses a saved game had open, as this version offers them. A save from before #1221 stopped
