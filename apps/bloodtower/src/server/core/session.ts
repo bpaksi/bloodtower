@@ -1586,6 +1586,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           action !== "open" &&
           action !== "pick" &&
           action !== "done" &&
+          action !== "close" &&
           action !== "keep-volume" &&
           action !== "try-another" &&
           action !== "step-back"

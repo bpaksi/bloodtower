@@ -11,7 +11,7 @@ import { actingGroupOf } from "./view.ts";
 
 export type GearEvent = {
   deviceId: string;
-  action: "open" | "pick" | "done" | "keep-volume" | "try-another" | "step-back";
+  action: "open" | "pick" | "done" | "close" | "keep-volume" | "try-another" | "step-back";
   item?: string;
   pick?: string;
   heroId?: string;
@@ -133,6 +133,12 @@ export const applyGear = (state: ShellState, event: GearEvent): ShellState => {
       if (!next.gearFirstHero) next.gearFirstHero = event.heroId;
       else if (event.heroId !== next.gearFirstHero) next.gearSecondHero = event.heroId;
     }
+    return next;
+  }
+
+  // "All settings" (#1525) leaves the panel and commits nothing. Never logged: a replay has no panel.
+  if (event.action === "close") {
+    if (owns) clearPanel(next);
     return next;
   }
 

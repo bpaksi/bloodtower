@@ -154,7 +154,7 @@ export const gearEventV1 = z.object({
   kind: z.literal("gear"),
   v: z.literal(1),
   deviceId: z.string().min(1),
-  action: z.enum(["open", "pick", "done", "keep-volume", "try-another", "step-back"]),
+  action: z.enum(["open", "pick", "done", "close", "keep-volume", "try-another", "step-back"]),
   item: z.string().min(1).max(64).optional(),
   pick: z.string().min(1).max(80).optional(),
   heroId: z.string().min(1).max(80).optional(),

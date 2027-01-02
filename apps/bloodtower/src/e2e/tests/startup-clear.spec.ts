@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
-  enterWithoutTowerKeepSound,
+  enterWithTower,
   installSessionSocketHook,
   startAcceptanceHost,
 } from "./support/acceptance.ts";
@@ -47,16 +47,37 @@ test(
       const pad = await padContext.newPage();
       await installSessionSocketHook(pad);
       await pad.goto(`/join?code=${session.host.joinCode}`);
-      await enterWithoutTowerKeepSound(pad);
+      // With the Tower (the mock), so that Volume is on offer too.
+      await enterWithTower(pad);
       const story = tv.locator('[data-startup-panel="pick-story"]');
       await expect(story).toBeVisible();
 
-      for (const item of ["game-board-setup", "tv-delay"]) {
+      for (const [item, title] of [
+        ["game-board-setup", "Game board setup"],
+        ["volume", "Volume"],
+        ["tv-delay", "TV delay"],
+      ] as const) {
         await pad.locator('[data-bottom-bar] [data-action="menu"]').click();
         await pad.locator(`[data-menu] [data-gear-item="${item}"]`).click();
         await expect(tv.locator(".bt-startup-sheet")).toBeVisible();
         await expect(story).toHaveCount(0);
         await expect(tv.locator("[data-join-corner]")).toHaveCount(0);
+        // Both screens name the task, and the TV shows all of it at a size to read.
+        const panel = tv.locator(`.bt-startup-sheet > [data-panel="${item}"]`);
+        await expect(panel.getByRole("heading", { level: 2 })).toHaveText(title);
+        await expect(pad.getByRole("heading", { level: 1 })).toHaveText(title);
+        const fit = await panel.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return {
+            inside:
+              box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+            clipped:
+              node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
+            fontSize: Number.parseFloat(getComputedStyle(node).fontSize),
+          };
+        });
+        expect(fit).toMatchObject({ inside: true, clipped: false });
+        expect(fit.fontSize).toBeGreaterThanOrEqual(16);
         await snap(tv, `${item}.png`);
         await pad.locator("[data-gear-panel] > button.bt-primary").click();
         await expect(story).toBeVisible();
@@ -81,6 +102,10 @@ test(
       await act(pad, "continue-game-settings", "continue");
       await expect(tv.locator('[data-startup-panel="claim-heroes"]')).toBeVisible();
       await expectCornerClear(tv);
+      // The Party dialog sits in the middle of the TV, not pinned to one side (#1522).
+      const frame = await tv.locator(".bt-dialog-frame").boundingBox();
+      if (!frame) throw new Error("Nothing drawn to measure.");
+      expect(Math.abs(frame.x + frame.width / 2 - TV.width / 2)).toBeLessThanOrEqual(2);
       await snap(tv, "hero-selection.png");
     } finally {
       await tvContext.close();

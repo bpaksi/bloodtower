@@ -176,6 +176,31 @@ describe("story board startup chrome", () => {
     expect(markup).not.toContain("data-hero-place");
   });
 
+  it("#1514 features the browsed hero, then the full party, then the browsed hero again", () => {
+    const stage = (held: string[], heroFocus: string) => {
+      const markup = html({
+        ...splashView,
+        screen: "claim-heroes",
+        levels: [
+          join,
+          { id: "claim-heroes", label: "claim-heroes", shows: `${held.length} of 2 picked` },
+        ],
+        heroFocus,
+        heroes: ["hero-a", "hero-b", "hero-c"].map((id) => ({
+          id,
+          name: id,
+          held: held.includes(id),
+        })),
+      });
+      return [...markup.matchAll(/data-hero-focus="([^"]+)"/g)].map((match) => match[1]);
+    };
+    expect(stage([], "hero-b")).toEqual(["hero-b"]);
+    expect(stage(["hero-a"], "hero-c")).toEqual(["hero-c"]);
+    expect(stage(["hero-a", "hero-b"], "hero-c")).toEqual(["hero-a", "hero-b"]);
+    expect(stage(["hero-a"], "hero-b")).toEqual(["hero-b"]);
+    expect(stage(["hero-a", "hero-c"], "hero-c")).toEqual(["hero-a", "hero-c"]);
+  });
+
   describe("hero cards at Pick (CU/08)", () => {
     const pickView = (cards: BoardView["heroes"]) =>
       html({

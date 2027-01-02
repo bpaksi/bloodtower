@@ -1126,6 +1126,26 @@ test(
         holderA ?? "",
       );
       await donePanel();
+
+      // #1525: "All settings" leaves the panel with two heroes picked, and swaps nobody.
+      await openPanel("change-who-holds-whom");
+      await device.getByRole("button", { name: "Halden" }).click();
+      await device.getByRole("button", { name: "Tilda" }).click();
+      await expect(board.locator("[data-picked]")).toHaveAttribute("data-picked", "Tilda");
+      await device.locator("[data-gear-menu]").click();
+      await expect(device.locator("[data-menu]")).toBeVisible();
+      await expect(board.locator("[data-panel]")).toHaveCount(0);
+      await device.locator('[data-menu] [data-gear-item="current-party"]').click();
+      const kept = board.locator('[data-panel="current-party"]');
+      await expect(kept.locator('[data-hero="hero-a"]')).toHaveAttribute(
+        "data-holder",
+        holderB ?? "",
+      );
+      await expect(kept.locator('[data-hero="hero-b"]')).toHaveAttribute(
+        "data-holder",
+        holderA ?? "",
+      );
+      await donePanel();
     } finally {
       await boardContext.close();
       await context.close();

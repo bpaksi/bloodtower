@@ -83,6 +83,35 @@ describe("gear panels", () => {
   });
 });
 
+describe("All settings (#1525)", () => {
+  const picked = () => {
+    let state = initialShellState({ sessionId: "s", seed: "seed" });
+    state = { ...state, holdings: { "hero-a": "device-1", "hero-b": "device-2" } };
+    state = applyGear(state, {
+      deviceId: "device-1",
+      action: "open",
+      item: "change-who-holds-whom",
+    });
+    state = applyGear(state, { deviceId: "device-1", action: "pick", heroId: "hero-a" });
+    return applyGear(state, { deviceId: "device-1", action: "pick", heroId: "hero-b" });
+  };
+
+  it("closes the panel and swaps nobody", () => {
+    const state = applyGear(picked(), { deviceId: "device-1", action: "close" });
+    expect(state.gearPanel).toBeNull();
+    expect(state.gearPaused).toBe(false);
+    expect(state.gearFirstHero).toBeNull();
+    expect(state.gearSecondHero).toBeNull();
+    expect(state.holdings).toEqual({ "hero-a": "device-1", "hero-b": "device-2" });
+  });
+
+  it("does not close another iPad's panel", () => {
+    const state = applyGear(picked(), { deviceId: "device-2", action: "close" });
+    expect(state.gearPanel).toBe("change-who-holds-whom");
+    expect(state.holdings).toEqual({ "hero-a": "device-1", "hero-b": "device-2" });
+  });
+});
+
 describe("Fix my position (CU/05)", () => {
   const seated = () => {
     const play = initPlayState("fix-test", PROVING_GROUNDS_PLAY);

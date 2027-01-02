@@ -416,6 +416,72 @@ test(
   },
 );
 
+test(
+  "W4 the story board follows the hero each iPad browses",
+  { tag: "@desktop-only" },
+  async ({ browser }, testInfo) => {
+    test.setTimeout(120_000);
+    const session = await startAcceptanceHost(testInfo, { seed: "w4-focus", fakeWait: true });
+    const context = await browser.newContext({ baseURL: session.baseURL });
+    const otherContext = await browser.newContext({ baseURL: session.baseURL });
+    const page = await context.newPage();
+    const board = await context.newPage();
+    const other = await otherContext.newPage();
+    try {
+      await board.goto("/board");
+      await toSettings(page, session.host.joinCode);
+      await page.locator('button[data-option="n-2"]').click();
+      await throughTowerToClaim(page);
+      await installSessionSocketHook(other);
+      await other.goto(`/join?code=${session.host.joinCode}`);
+      await expect(deviceMain(other)).toHaveAttribute("data-screen", "claim-heroes");
+
+      const focus = board.locator("[data-hero-focus]");
+      const expectTv = async (...heroIds: string[]) => {
+        await expect(focus).toHaveCount(heroIds.length);
+        for (const [index, heroId] of heroIds.entries()) {
+          await expect(focus.nth(index)).toHaveAttribute("data-hero-focus", heroId);
+        }
+      };
+      const next = (pad: Page) => pad.locator('button[data-action="hero-next"]').click();
+      const shown = (pad: Page) => pad.locator("[data-hero-panel]");
+      const pick = (pad: Page, heroId: string) =>
+        pad.locator(`button[data-hunter="${heroId}"]`).click();
+
+      await next(page);
+      await expectTv("hero-b");
+      await expect(focus).toHaveAttribute("data-held", "false");
+      // Nothing moves by itself while the table waits.
+      session.waitClock?.advance(60_000);
+      await expectTv("hero-b");
+
+      // The latest browse wins on the TV; each iPad keeps its own.
+      await next(other);
+      await next(other);
+      await expectTv("hero-c");
+      await expect(shown(page)).toHaveAttribute("data-hero-panel", "hero-b");
+      await expect(shown(other)).toHaveAttribute("data-hero-panel", "hero-c");
+
+      await pick(page, "hero-b");
+      await expectTv("hero-b");
+      await pick(other, "hero-c");
+      await expectTv("hero-b", "hero-c");
+
+      await pick(other, "hero-c");
+      await expectTv("hero-c");
+      await expect(focus).toHaveAttribute("data-held", "false");
+      await next(other);
+      await expectTv("hero-d");
+      await pick(other, "hero-d");
+      await expectTv("hero-b", "hero-d");
+    } finally {
+      await otherContext.close();
+      await context.close();
+      await session.host.close();
+    }
+  },
+);
+
 test("W4 the default party sits one hero on each citadel", async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
   const session = await startAcceptanceHost(testInfo, { seed: "w4-default" });

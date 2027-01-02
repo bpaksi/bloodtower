@@ -71,7 +71,7 @@ export function JoinScreen({
               ? "This iPad enters the table when the host is ready."
               : again
                 ? "That night is over. Scan the code on the TV to join the next one, or type it here."
-                : "Type the six-digit join code shown on the Story board."}
+                : "Type the six-digit join code shown on the TV."}
           </p>
         </header>
         {/* @bt-visual-ignore: this line is the "host-unavailable" variant */}

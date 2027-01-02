@@ -5406,6 +5406,8 @@
 .bt-board[data-board-mode="startup"][data-corner-join] .bt-startup-stage {
   --bt-corner-room: calc(clamp(4.5rem, 7vw, 7.5rem) + clamp(1.25rem, 3vw, 3rem) + 0.75rem);
   max-width: calc(100vw - 2 * var(--bt-corner-room));
+  /* The stage is absolute, so without this its max-width would pin it to the left. */
+  margin-inline: auto;
   --bt-dialog-w: min(62rem, calc(100vw - 2 * var(--bt-corner-room)));
 }
 

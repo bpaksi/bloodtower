@@ -433,7 +433,7 @@ function GearDevicePanel({
   gear: GearView;
   live: boolean;
   onAct: (promptId: string, actionId: string, args?: Record<string, unknown>) => void;
-  /** Back to the Menu's groups: closes this panel and opens the Menu again (#1525). */
+  /** Back to the Menu's groups: closes this panel, committing nothing, and opens the Menu (#1525). */
   onMenu: () => void;
 }) {
   const [fixPick, setFixPick] = useState<FixPick>({ open: false, heroId: "", spaceId: "" });
@@ -633,7 +633,7 @@ function GearDevicePanel({
           data-gear-menu=""
           disabled={!live}
           onClick={() => {
-            send("done");
+            send("close");
             onMenu();
           }}
         >
@@ -1818,7 +1818,8 @@ export function CoreDeviceScreen({
                 ? "Look up. The story is on the TV."
                 : view.chance
                   ? purseLine(view.chance)
-                  : (listLine ?? view.shows)}
+                  : // `shows` names the bound story; the one highlighted is the one read out.
+                    (focusedDoor?.title ?? listLine ?? view.shows)}
             </p>
             {/* @bt-visual-ignore: the Tower's own answer, under the row it belongs to */}
             {towerRow && view.shows !== towerRow.text ? (
