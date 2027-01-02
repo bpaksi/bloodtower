@@ -1428,6 +1428,9 @@
   z-index: 50;
   display: grid;
   place-items: center;
+  /* On a screen shorter than the dialog it starts at the top and scrolls. */
+  align-content: safe center;
+  overflow-y: auto;
   padding: 1rem;
   background: rgb(11 8 6 / 0.62);
   /* The start-up shell under it blurs away; the painting and its flicker still read, as in the mock. */
@@ -1548,10 +1551,15 @@
   background: var(--bt-parchment-dark);
 }
 
-.bt-sound-dialog .bt-sound-continue {
-  display: block;
-  width: 100%;
+/* Restore defaults and Continue share a row, so the preview's line still fits a 600px TV (#1517). */
+.bt-sound-actions {
+  display: flex;
+  gap: 0.9rem;
   margin-top: 1.1rem;
+}
+
+.bt-sound-dialog .bt-sound-continue {
+  flex: 1;
   border-color: var(--bt-iron-gall);
   background: var(--bt-blood);
   color: var(--bt-bone);
@@ -1582,8 +1590,12 @@
     min-height: 2.75rem;
   }
 
-  .bt-sound-dialog .bt-sound-continue {
-    margin-top: 0.6rem;
+  .bt-sound-actions {
+    margin-top: 0.4rem;
+  }
+
+  .bt-sound-row {
+    margin: 0.1rem 0;
   }
 }
 

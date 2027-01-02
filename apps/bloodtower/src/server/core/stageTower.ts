@@ -45,6 +45,8 @@ type Stage = StageOn & {
   beganAt: number | null;
   /** The TV said that it came to its end. */
   ended: boolean;
+  /** The TV itself said that it began: the clock's own start after a wait does not count. */
+  onTv: boolean;
 };
 
 type List = {
@@ -248,6 +250,7 @@ export const createStageTower = (options: StageTowerOptions) => {
         lookup: (id) => (Object.hasOwn(assets, id) ? assets[id] : undefined),
         beganAt: null,
         ended: false,
+        onTv: false,
       };
       stage = next;
       if (closed || on.timeline === null) return;
@@ -269,7 +272,9 @@ export const createStageTower = (options: StageTowerOptions) => {
 
     /** The TV says that the beat `seq` began. Only the first word for the beat on now counts. */
     started: (seq: number): void => {
-      if (stage?.seq !== seq || stage.beganAt !== null) return;
+      if (stage?.seq !== seq) return;
+      stage.onTv = true;
+      if (stage.beganAt !== null) return;
       began();
     },
 
@@ -343,9 +348,10 @@ export const createStageTower = (options: StageTowerOptions) => {
       /** How far into `ref`. */
       ms: number | null;
       ended: boolean;
+      onTv: boolean;
     } | null => {
       if (!stage) return null;
-      const { seq, beat, timeline, beganAt, ended, lookup } = stage;
+      const { seq, beat, timeline, beganAt, ended, onTv, lookup } = stage;
       const elapsedMs = beganAt === null ? null : Math.max(0, now() - beganAt);
       const at =
         timeline === null || elapsedMs === null
@@ -357,7 +363,9 @@ export const createStageTower = (options: StageTowerOptions) => {
         ref: at?.ref ?? timeline,
         elapsedMs,
         ms: at?.ms ?? null,
-        ended: at?.ended ?? ended,
+        // The TV's word stands: its take can end before the host's clock reaches the end.
+        ended: ended || (at?.ended ?? false),
+        onTv,
       };
     },
 

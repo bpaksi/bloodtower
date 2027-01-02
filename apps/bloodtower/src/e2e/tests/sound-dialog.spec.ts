@@ -49,6 +49,43 @@ test(
         await expect(dialog).toBeVisible();
         await expect(dialog.locator("#bt-sound-music")).toHaveValue("35");
       });
+
+      await test.step("Test says what it is playing, at that level (#1517)", async () => {
+        await dialog.getByRole("button", { name: "Test", exact: true }).first().click();
+        await expect(dialog.locator('[data-preview-status="playing"]')).toHaveText(
+          "Playing the Music sample at 35%.",
+        );
+      });
+
+      await test.step("Restore defaults puts the mix back, and a reload keeps it", async () => {
+        // All three channels off their defaults, so restoring one alone would show.
+        await dialog.locator("#bt-sound-ambient").fill("15");
+        await dialog.locator("#bt-sound-voice").fill("25");
+        await expect(dialog.locator("#bt-sound-ambient")).toHaveValue("15");
+        await expect(dialog.locator("#bt-sound-voice")).toHaveValue("25");
+        await dialog.getByRole("button", { name: "Restore defaults" }).click();
+        await expect(dialog.locator("#bt-sound-music")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-ambient")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-voice")).toHaveValue("80");
+        await board.reload({ waitUntil: "domcontentloaded" });
+        await board.locator('[data-action="sound"]').click();
+        await expect(dialog.locator("#bt-sound-music")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-ambient")).toHaveValue("70");
+        await expect(dialog.locator("#bt-sound-voice")).toHaveValue("80");
+      });
+
+      await test.step("under touch emulation Test stays silent and says why", async () => {
+        const touch = await browser.newContext({ baseURL, hasTouch: true });
+        contexts.push(touch);
+        const page = await touch.newPage();
+        await page.goto("/", { waitUntil: "domcontentloaded" });
+        await page.locator('[data-action="sound"]').click();
+        await page.getByRole("button", { name: "Test", exact: true }).first().click();
+        await expect(page.locator('[data-preview-status="failed"]')).toContainText(
+          "BT-PREVIEW-HOST",
+        );
+        expect(await page.evaluate(() => window.__btAudio?.contextState ?? null)).toBeNull();
+      });
     } finally {
       for (const context of contexts) await context.close().catch(() => undefined);
       await host.close();

@@ -13,6 +13,7 @@ import { BoardAudio, installBtAudioHook } from "./boardAudio.ts";
 import type { Layers } from "./layers.ts";
 import { type Channel, DEFAULT_LEVELS, type Levels, readLevels, writeLevels } from "./levels.ts";
 import { macPointer } from "./macPointer.ts";
+import type { PreviewResult } from "./preview.ts";
 import { readSoundOn, writeSoundOn } from "./soundOn.ts";
 
 /** Landing page and Story board. iPad routes (`/device`, `/join`) are not here. */
@@ -90,7 +91,9 @@ export interface StoryAudioApi {
   reload: () => void;
   setLevel: (channel: Channel, level: number) => void;
   unlock: () => void;
-  test: (channel: Channel) => void;
+  /** Puts the three TV levels back to the recommended mix and saves it. */
+  restoreLevels: () => void;
+  test: (channel: Channel) => Promise<PreviewResult>;
   update: (layers: Layers) => void;
 }
 
@@ -178,9 +181,16 @@ function AudioProvider({ board, children }: { board: boolean; children: ReactNod
         installBtAudioHook(audio);
         audio.unlock();
       },
-      test: (channel) => {
-        storyBoardAudio(levelsRef.current).test(channel);
+      restoreLevels: () => {
+        const next = { ...DEFAULT_LEVELS };
+        levelsRef.current = next;
+        setLevels(next);
+        writeLevels(window.localStorage, next);
+        const audio = storyBoardAudio(next);
+        audio.setLevels(next);
+        installBtAudioHook(audio);
       },
+      test: (channel) => storyBoardAudio(levelsRef.current).test(channel),
       update: (layers) => {
         storyBoardAudio(levelsRef.current).update(layers);
       },

@@ -1,14 +1,9 @@
 import type { CSSProperties } from "react";
 import { CHANNELS, type Channel, type Levels } from "../../lib/audio/levels.ts";
+import { PREVIEW_NAMES, type PreviewStatus } from "../../lib/audio/preview.ts";
 import { DialogFrame } from "./DialogFrame";
 
 export { levelToGain } from "../../lib/audio/levels.ts";
-
-const LABELS: Record<Channel, string> = {
-  music: "Music",
-  ambient: "Ambient",
-  voice: "Voice",
-};
 
 /**
  * The Sound dialog on the Mac, shown after the first click on the landing screen (R3-UI-03).
@@ -18,14 +13,19 @@ const LABELS: Record<Channel, string> = {
 export function SoundDialog({
   levels,
   muted = false,
+  preview = null,
   onLevelChange,
   onTest,
+  onRestoreDefaults,
   onContinue,
 }: {
   levels: Levels;
   muted?: boolean;
+  /** What the last Test press did, or null before one. */
+  preview?: PreviewStatus | null;
   onLevelChange: (channel: Channel, level: number) => void;
   onTest: (channel: Channel) => void;
+  onRestoreDefaults: () => void;
   onContinue: () => void;
 }) {
   return (
@@ -53,7 +53,7 @@ export function SoundDialog({
           return (
             <div className="bt-sound-row" key={channel}>
               <label htmlFor={`bt-sound-${channel}`}>
-                {LABELS[channel]} <span data-level-percent={channel}>{percent}%</span>
+                {PREVIEW_NAMES[channel]} <span data-level-percent={channel}>{percent}%</span>
               </label>
               <input
                 id={`bt-sound-${channel}`}
@@ -71,9 +71,23 @@ export function SoundDialog({
             </div>
           );
         })}
-        <button type="button" className="bt-sound-continue" onClick={onContinue}>
-          Continue
-        </button>
+        {preview ? (
+          <p
+            className="bt-sound-note"
+            role={preview.failed ? "alert" : "status"}
+            data-preview-status={preview.failed ? "failed" : "playing"}
+          >
+            {preview.text}
+          </p>
+        ) : null}
+        <div className="bt-sound-actions">
+          <button type="button" data-restore-levels="" onClick={onRestoreDefaults}>
+            Restore defaults
+          </button>
+          <button type="button" className="bt-sound-continue" onClick={onContinue}>
+            Continue
+          </button>
+        </div>
       </DialogFrame>
     </div>
   );

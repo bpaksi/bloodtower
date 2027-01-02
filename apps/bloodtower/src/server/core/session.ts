@@ -69,6 +69,7 @@ import { resolvePackId } from "../pack/aliases.ts";
 import type { CompiledPack } from "../pack/runtime.ts";
 import type { Clock } from "../timing/clock.ts";
 import type { BloodtowerTower } from "../tower/host.ts";
+import { CHAPTER_VOICE_MAX_MS, holdsChapterCard, playsVoice } from "./chapterVoice.ts";
 import {
   DEMO_GLOW,
   DEMO_LINE_ENV,
@@ -311,6 +312,8 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
   let stageBeat: StageBeatView | null = null;
   // The room the heroes stand in, kept while a Listen or a battle has the stage (#1409).
   let stageRoom: StageRoom | null = null;
+  // The beat on stage speaks (#1516): the chapter card waits for it.
+  let stageVoiced = false;
   let beatResolver = createBeatResolver(options.seed);
   let unplacedLogged: PlayState | null = null;
   // What the beat's Tower clips do, and since when it is on the TV (#1325).
@@ -349,6 +352,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
         if (!stageKeeps(on, next)) {
           on = next;
           stageBeat = view;
+          stageVoiced = playsVoice(manifest.assets, view.ref, view.picks.assets);
           onStage = {
             seq: view.seq,
             beat: effect.beat,
@@ -1168,6 +1172,17 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       const handle = setTimeout(fire, ms);
       return () => clearTimeout(handle);
     });
+  // The chapter card's time is up and its take still plays (#1516): this ends it.
+  let heldCardEnd: (() => void) | null = null;
+  const chapterVoicePlays = (waitId: string) =>
+    holdsChapterCard(waitId, stageVoiced, stageTower.now());
+  /** The TV's beat came to its end: a card that waited for it ends now. */
+  const releaseHeldCard = (): void => {
+    const end = heldCardEnd;
+    if (!end || (waitTimerFor !== null && chapterVoicePlays(waitTimerFor))) return;
+    waitCancel?.();
+    end();
+  };
   const scheduleEffectsWait = (): void => {
     const outcomeWait = openOutcomeWait(state.loops.stack);
     const wait =
@@ -1190,12 +1205,23 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
     if (key === waitTimerFor) return;
     waitCancel?.();
     waitCancel = undefined;
+    heldCardEnd = null;
     waitTimerFor = key;
     if (!key || !wait) return;
+    const end = () => {
+      waitCancel = undefined;
+      heldCardEnd = null;
+      enqueue({ kind: "wait-end", v: 1, waitId: key, cause: "timeout" }, null);
+    };
     waitCancel = startWaitTimer(
       () => {
-        waitCancel = undefined;
-        enqueue({ kind: "wait-end", v: 1, waitId: key, cause: "timeout" }, null);
+        if (!chapterVoicePlays(key)) {
+          end();
+          return;
+        }
+        // The card stays for the rest of the take, but not for ever.
+        heldCardEnd = end;
+        waitCancel = startWaitTimer(end, CHAPTER_VOICE_MAX_MS - wait.maxMs, key);
       },
       wait.maxMs,
       key,
@@ -1812,7 +1838,10 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
           );
         });
     },
-    stageMoment: (moment, seq) => stageTower[moment](seq),
+    stageMoment: (moment, seq) => {
+      stageTower[moment](seq);
+      if (moment === "ended") releaseHeldCard();
+    },
     playtest: () => {
       const now = stageTower.now();
       return now && stageBeat ? { beat: now.beat, ref: stageBeat.ref } : null;
@@ -1880,6 +1909,7 @@ export const createCoreSession = (input: CoreSessionOptions): CoreSession => {
       waitCancel?.();
       waitCancel = undefined;
       waitTimerFor = null;
+      heldCardEnd = null;
       silenceCancel?.();
       silenceCancel = undefined;
       silenceFor = null;
