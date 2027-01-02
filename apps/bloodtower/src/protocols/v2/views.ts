@@ -2154,6 +2154,9 @@ export type SetupListView = z.infer<typeof setupListSchema>;
 /** A first-move line (DEC-963): a TV caption's length (DEC-576), checked in the pack. */
 const firstMoveLineSchema = z.string().min(1).max(240);
 
+/** The story pack's item names by item id (#1481): a scene carries the id its art is keyed by. */
+const itemNamesSchema = z.record(z.string().min(1).max(80), z.string().min(1).max(80));
+
 export const boardViewPayloadSchema = z
   .strictObject({
     screen: viewScreenSchema,
@@ -2173,6 +2176,7 @@ export const boardViewPayloadSchema = z
     chance: chanceSchema.nullable().optional(),
     /** The setup list the table is on (DEC-1010). */
     setupList: setupListSchema.optional(),
+    itemNames: itemNamesSchema.optional(),
     /** The cold open's Party Ledger (DEC-1038): the starting purse, null when unknown. */
     openingLedger: z
       .strictObject({ purse: z.number().int().min(0).max(9999).nullable() })
@@ -2286,6 +2290,7 @@ export const deviceViewPayloadSchema = z
     chance: chanceSchema.nullable().optional(),
     /** The setup list the table is on (DEC-1010). */
     setupList: setupListSchema.optional(),
+    itemNames: itemNamesSchema.optional(),
     /** The line above the move buttons, only on the iPads of the group that moves first (DEC-963). */
     firstMoveHint: firstMoveLineSchema.optional(),
     /** Same gear snapshot as the board, so this iPad can press the panel's buttons. */

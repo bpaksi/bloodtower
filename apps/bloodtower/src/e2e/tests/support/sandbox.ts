@@ -16,12 +16,48 @@ export const SANDBOX_STORY_NAME = "The Missing Prince";
 
 /** The six quests in the order the sandbox is played, the Fortress last. */
 export const SANDBOX_QUESTS = [
-  { id: "prince-tomb", type: "tomb", space: "E-inner-kinghills", place: "citadel" },
-  { id: "prince-cave", type: "cave", space: "N-muted-forest", place: "wild" },
-  { id: "prince-camp", type: "encampment", space: "E-utars-barrows", place: "wild" },
-  { id: "prince-ruins", type: "ruins", space: "S-howling-desert", place: "wild" },
-  { id: "prince-shrine", type: "shrine", space: "E-greater-tombstones", place: "village" },
-  { id: "prince-fortress", type: "fortress", space: "W-the-grass-sea", place: "wild" },
+  {
+    id: "prince-tomb",
+    label: "The Nursery Vault",
+    type: "tomb",
+    space: "E-inner-kinghills",
+    place: "citadel",
+  },
+  {
+    id: "prince-cave",
+    label: "The Beast's Den",
+    type: "cave",
+    space: "N-muted-forest",
+    place: "wild",
+  },
+  {
+    id: "prince-camp",
+    label: "The Gate Guard's Fire",
+    type: "encampment",
+    space: "E-utars-barrows",
+    place: "wild",
+  },
+  {
+    id: "prince-ruins",
+    label: "The Old Watch",
+    type: "ruins",
+    space: "S-howling-desert",
+    place: "wild",
+  },
+  {
+    id: "prince-shrine",
+    label: "The Lamp Shrine",
+    type: "shrine",
+    space: "E-greater-tombstones",
+    place: "village",
+  },
+  {
+    id: "prince-fortress",
+    label: "The Captor's Hold",
+    type: "fortress",
+    space: "W-the-grass-sea",
+    place: "wild",
+  },
 ] as const;
 
 export type SandboxQuestId = (typeof SANDBOX_QUESTS)[number]["id"];
@@ -155,8 +191,9 @@ export const sandboxStory = (story: SourceJson): void => {
       id: "the-search",
       index: 1,
       kingdoms: chapter.kingdoms,
-      quests: SANDBOX_QUESTS.map(({ id, type, space, place }) => ({
+      quests: SANDBOX_QUESTS.map(({ id, label, type, space, place }) => ({
         id,
+        label,
         quest_type: type,
         place: { space, type: place },
         dungeon: DUNGEONS[id],

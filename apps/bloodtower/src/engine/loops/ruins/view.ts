@@ -1,7 +1,7 @@
 import type { RuinsScene } from "../../../protocols/v2/views.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { dungeonPrompt, heroesOf, readPrompt } from "../quest/dungeonKit.ts";
+import { playItemName } from "../quest/store.ts";
 import { DRUM_SIDES } from "../session/pieceCheck.ts";
 import { hpKnown, RUINS_LOOP_ID, type RuinsLocal, ruinsPressesOf } from "./loop.ts";
 import { evidenceOf, ruinsConfigOf, ruinsRecordOf, wordsOf } from "./record.ts";
@@ -87,7 +87,7 @@ export const ruinsSceneOf = (play: PlayState, stack: Stack, nameOf: NameOf): Rui
           promptId: dungeonPrompt(RUINS_LOOP_ID, local.groupId, local.serial, step.kind, heroId),
         }))
       : [],
-    item: step.kind === "pick" ? questItemName(step.item) : null,
+    item: step.kind === "pick" ? playItemName(play, step.item) : null,
     note: step.kind === "ruins" ? step.note : null,
     trap: step.kind === "beat" ? step.trap : step.kind === "victim" ? "pit" : null,
     fell: step.kind === "beat" ? step.fell.map(nameOf) : [],

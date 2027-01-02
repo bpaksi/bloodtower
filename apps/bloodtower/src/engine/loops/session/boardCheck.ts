@@ -7,7 +7,7 @@ import { pieceName } from "../chapter/pieces.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import { detourRows } from "../chapter/route.ts";
 import { captureClock, knownSkulls } from "../day/clock.ts";
-import { openQuestTokens } from "../quest/store.ts";
+import { openQuestTokens, tryQuests } from "../quest/store.ts";
 import type { TowerLocal } from "../tower/loop.ts";
 import { wardenBoardCheckRow } from "../warden/state.ts";
 import type { ShellState } from "./state.ts";
@@ -20,7 +20,7 @@ import type { ShellState } from "./state.ts";
 
 const UNAVAILABLE = "unavailable" as const;
 
-/** Names the Board's quest markers by id; a quest the list does not know shows its id. */
+/** The Board's quest markers a pack does not name; a quest the list does not know shows its id. */
 const QUEST_NAMES: Record<string, string> = {
   ...QUEST_TOKEN_NAMES,
   herald: "The Herald",
@@ -29,7 +29,11 @@ const QUEST_NAMES: Record<string, string> = {
   "last-stand": "The Last Stand",
 };
 
-export const questName = (id: string): string => QUEST_NAMES[id] ?? id;
+export const questName = (play: PlayState, id: string): string => {
+  const names = tryQuests(play)?.questNames;
+  const own = names && Object.hasOwn(names, id) ? names[id] : undefined;
+  return own ?? QUEST_NAMES[id] ?? id;
+};
 
 /** The groups now inside the Tower: a group there stands on no space of the Board. */
 const groupsInTower = (state: ShellState): Set<string> =>
@@ -69,7 +73,7 @@ export const checkTheBoard = (
     ...openQuestTokens(play).map((token) => ({
       ...pieceOf(token.questId),
       id: token.questId,
-      name: questName(token.questId),
+      name: questName(play, token.questId),
       place: token.spaceName,
       kind: detours.has(token.questId) ? ("detour" as const) : ("required" as const),
       status: "open" as const,
@@ -79,7 +83,7 @@ export const checkTheBoard = (
       .filter((row) => row.state === "closed")
       .map((row) => ({
         id: row.id,
-        name: questName(row.id),
+        name: questName(play, row.id),
         place: spaceName(board, row.spaceId),
         kind: "detour" as const,
         status: "removed" as const,

@@ -7,6 +7,7 @@ import {
   startRootLoop,
 } from "../../loop/runtime.ts";
 import type { LoopDefinition, LoopRegistry } from "../../loop/types.ts";
+import { buildChapterBeat } from "../../views/chapter.ts";
 import {
   checkChapter,
   ensureClock,
@@ -20,7 +21,7 @@ import { fellPromptId, skullRecordPromptId, withRecordedLandings } from "../day/
 import { openMenu } from "../encounter/picks.ts";
 import { groupTurnLoop } from "../group-turn/loop.ts";
 import { openQuestAt } from "../quest/quest.ts";
-import { ensureQuests } from "../quest/store.ts";
+import { configureQuestsFromPack, ensureQuests } from "../quest/store.ts";
 import { PROVING_GROUNDS_PLAY } from "../session/playContent.ts";
 import { bindShellState, clearShellState } from "../session/shellRef.ts";
 import { initialShellState } from "../session/state.ts";
@@ -229,6 +230,22 @@ describe("chapter loop (MEC-033)", () => {
     start(run);
     expect(chapterResult(run)).toMatchObject({ outcome: "won", chapter: 1, last: false });
     expect(run.play.dayNumber).toBe(2);
+  });
+
+  it("#1481: Set the table names a quest from the pack's label", () => {
+    const run = setup({ tower: false });
+    script = { 1: { done: ["herald", "ambush"] } };
+    start(run);
+    configureQuestsFromPack(
+      run.play,
+      { chapters: [{ index: 2, quests: [{ id: "c2-a", label: "The Crow's Warning" }] }] },
+      2,
+    );
+    nextChapter(run, { stopAtTable: true });
+    const rows = buildChapterBeat(run.play, "chapter", false)?.table?.rows;
+    const tokens = rows?.find((row) => row.id === "tokens")?.label;
+    expect(tokens).toContain("The Crow's Warning");
+    expect(tokens).not.toContain("c2-a");
   });
 
   it("EV-01: not won after one quest", () => {

@@ -129,7 +129,7 @@ export const momentsBetween = (
         heroId,
         hero: heroNameOf(state, heroId),
         itemId,
-        item: itemName(itemId) ?? itemId,
+        item: itemName(itemId) ?? ensureQuests(play).itemNames?.[itemId] ?? itemId,
       });
     }
   }

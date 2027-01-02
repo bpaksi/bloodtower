@@ -303,3 +303,16 @@ describe("#463 the quest scene's voice", () => {
     expect(panel(left)?.quest?.voice).toBeUndefined();
   });
 });
+
+describe("#1481: the item names a view carries", () => {
+  it("names only the items the scene on show carries, by the pack's own words", () => {
+    const state = pressLabel(inQuest("lock"), "Quest");
+    if (!state.play) throw new Error("no play");
+    const store = ensureQuests(state.play);
+    store.itemNames = { signet: "The Prince's Seal", "sun-sigil": "The Sun Sigil" };
+    expect(projectShellView(state).itemNames).toEqual({ signet: "The Prince's Seal" });
+    // No item is in a scene on the road, so none is named ahead of its quest.
+    store.itemNames = { "sun-sigil": "The Sun Sigil" };
+    expect(projectShellView(state).itemNames).toBeUndefined();
+  });
+});

@@ -43,7 +43,6 @@ import {
 import { comingDrop, dayPhaseView, NIGHT_COPY, rollView } from "../../views/day.ts";
 import { buildObjectives } from "../../views/objectives.ts";
 import { buildOutcomeView, type OutcomeView } from "../../views/outcome.ts";
-import { questItemName } from "../../views/questItems.ts";
 import type {
   BuildingPanelView,
   ChanceView,
@@ -122,7 +121,7 @@ import {
   virtuePromptId,
 } from "../group-turn/loop.ts";
 import { offeredOptions, openQuestAt } from "../quest/quest.ts";
-import { ensureQuests, tryQuests } from "../quest/store.ts";
+import { ensureQuests, playItemName, tryQuests } from "../quest/store.ts";
 import { RUINS_ACTION, RUINS_LOOP_ID } from "../ruins/loop.ts";
 import { ruinsLabel, ruinsSceneOf } from "../ruins/view.ts";
 import {
@@ -268,7 +267,12 @@ const labelFor = (state: ShellState, promptId: string, actionId: string): string
   }
   if (actionId === "leave") return "Leave";
   if (actionId === "choose") return eventOptionLabel(parseEventChoicePrompt(promptId)?.optionId);
-  if (actionId === BATTLE_ACTION) return battleLabel(promptId, (id) => heroName(state, id));
+  if (actionId === BATTLE_ACTION)
+    return battleLabel(
+      promptId,
+      (id) => heroName(state, id),
+      state.play ? ensureQuests(state.play).itemNames : undefined,
+    );
   if (actionId === TOMB_ACTION) return tombLabel(promptId, (id) => heroName(state, id));
   if (actionId === CAMP_ACTION) return campLabel(promptId, (id) => heroName(state, id));
   if (actionId === RUINS_ACTION) return ruinsLabel(promptId, (id) => heroName(state, id));
@@ -1809,7 +1813,10 @@ const partyHero = (state: ShellState, heroId: string, name: string) => {
       id,
       name: itemName(id) ?? "unavailable",
     })),
-    storyItems: story.map((id) => ({ id, name: questItemName(id) })),
+    storyItems: story.map((id) => ({
+      id,
+      name: state.play ? playItemName(state.play, id) : "unavailable",
+    })),
   };
 };
 
@@ -1921,6 +1928,32 @@ export const captureHintHold = (state: ShellState): HintHold => {
 };
 
 /**
+ * The pack's names for the item ids the scenes on show carry (#1481). Only those: a name sent before
+ * its scene would tell the table what the story has not yet (DEC-1039).
+ */
+const sceneItemNames = (state: ShellState, view: ViewState): ViewState["itemNames"] => {
+  const names = state.play ? ensureQuests(state.play).itemNames : undefined;
+  if (!names) return undefined;
+  const ids = [view.table, view.deviceHold?.table].flatMap((table) => {
+    const quest = table?.building?.quest;
+    return [
+      quest?.reveal,
+      ...(quest?.rewards?.items ?? []),
+      ...(quest?.options ?? []).flatMap((option) => [
+        option.needsItem,
+        ...option.gains.map((gain) => (gain.kind === "item" ? gain.item : null)),
+      ]),
+      table?.tomb?.signet?.item,
+    ];
+  });
+  const shown = ids.flatMap((id) => {
+    const name = id && Object.hasOwn(names, id) ? names[id] : undefined;
+    return id && name ? [[id, name] as const] : [];
+  });
+  return shown.length > 0 ? Object.fromEntries(shown) : undefined;
+};
+
+/**
  * `stats` is the open finished game's stored stats, read by the host from the event log (C3/17,
  * DEC-627). The engine never reads the log, so without it the stats screen shows the C2 read-out.
  */
@@ -1928,7 +1961,9 @@ export const projectShellView = (
   state: ShellState,
   stats: GameStatsInput | null = null,
 ): ViewState => {
-  const view = projectGameView(state, stats);
+  const game = projectGameView(state, stats);
+  const names = sceneItemNames(state, game);
+  const view: ViewState = { ...game, ...(names ? { itemNames: names } : {}) };
   const skullCount = buildSkullCountView(state);
   if (!skullCount) return view;
   // Stop for tonight (#1223) takes the whole TV and every iPad: the game waits under it, unchanged.

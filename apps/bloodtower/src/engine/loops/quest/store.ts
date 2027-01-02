@@ -6,6 +6,7 @@ import type {
   PackItemBoon,
   PackPlainScene,
 } from "@dark-tower/pack-core";
+import { itemNameIn } from "../../views/questItems.ts";
 import type { CaveRecord } from "../cave/record.ts";
 import type { PlayState } from "../chapter/playState.ts";
 import type { CampRecord } from "../encampment/record.ts";
@@ -102,6 +103,10 @@ export type QuestStore = {
   itemBonuses?: Record<string, PackItemBonus>;
   /** What holding an item changes outside battle, by item id (DEC-1040). Absent when none does. */
   itemBoons?: Record<string, PackItemBoon>;
+  /** The pack's own item names by item id (#1481). Absent in an autosave from before them. */
+  itemNames?: Record<string, string>;
+  /** The pack's own quest names by quest id (#1481). Absent when it names none, as above. */
+  questNames?: Record<string, string>;
   flags: string[];
   /** Applied effects in order, as `kind:detail`. */
   log: string[];
@@ -224,6 +229,8 @@ export const configureQuests = (
     tuning?: Partial<QuestTuning>;
     itemBonuses?: Record<string, PackItemBonus>;
     itemBoons?: Record<string, PackItemBoon>;
+    itemNames?: Record<string, string>;
+    questNames?: Record<string, string>;
     towerEnd?: PlainScene;
   },
 ): QuestStore => {
@@ -234,6 +241,12 @@ export const configureQuests = (
   }
   if (options.itemBoons && Object.keys(options.itemBoons).length > 0) {
     store.itemBoons = options.itemBoons;
+  }
+  if (options.itemNames && Object.keys(options.itemNames).length > 0) {
+    store.itemNames = options.itemNames;
+  }
+  if (options.questNames && Object.keys(options.questNames).length > 0) {
+    store.questNames = options.questNames;
   }
   if (options.defs) store.defs = options.defs;
   if (options.tombDefs && options.tombDefs.length > 0) store.tombDefs = options.tombDefs;
@@ -272,6 +285,7 @@ export type QuestPackData = {
     quests: Array<{
       id: string;
       quest_type?: string | undefined;
+      label?: string | undefined;
       scene?: string | undefined;
       place?: { space: string } | undefined;
       dungeon?: DungeonConfig | undefined;
@@ -281,6 +295,7 @@ export type QuestPackData = {
   items?:
     | Array<{
         id: string;
+        label?: string | undefined;
         from?: object | undefined;
         bonus?: PackItemBonus | undefined;
         boon?: PackItemBoon | undefined;
@@ -318,6 +333,24 @@ const itemFromQuest = (
   return ids.find((id) => !sold.includes(id)) ?? (soldMayBePrize ? ids[0] : null) ?? null;
 };
 
+/** Cuts a label to a view field's length, on a whole character, so the frame can still be sent. */
+export const fitName = (label: string, max: number): string => {
+  if (label.length <= max) return label;
+  let cut = "";
+  for (const char of label) {
+    if (cut.length + char.length >= max) break;
+    cut += char;
+  }
+  return `${cut}…`;
+};
+
+/** A view's name fields hold 80 characters. */
+const viewName = (label: string): string => fitName(label, 80);
+
+/** The pack's name for an item in this game, else the table's; never the raw id. */
+export const playItemName = (play: PlayState, id: string): string =>
+  itemNameIn(tryQuests(play)?.itemNames, id);
+
 /**
  * The quest defs and markers a loaded pack declares: each quest of a type with a dungeon loop, each
  * other quest with a plain scene, in its chapter, and each placed quest's space. A quest with
@@ -335,6 +368,8 @@ export const questsFromPack = (
   markersByChapter: Record<number, Record<string, string>>;
   itemBonuses: Record<string, PackItemBonus>;
   itemBoons: Record<string, PackItemBoon>;
+  itemNames: Record<string, string>;
+  questNames: Record<string, string>;
   towerEnd?: PlainScene;
 } => {
   const towerEnd = towerEndSceneFrom(story.scenes ?? []);
@@ -344,6 +379,19 @@ export const questsFromPack = (
   );
   const itemBoons = Object.fromEntries(
     (story.items ?? []).flatMap((item) => (item.boon ? [[item.id, item.boon] as const] : [])),
+  );
+  const itemNames = Object.fromEntries(
+    (story.items ?? []).flatMap(({ id, label }) =>
+      // The Ruined Keep's pack words this one shorter than its screens always have.
+      label && !(id === "oath-blade" && label === "The oath-blade")
+        ? [[id, viewName(label)] as const]
+        : [],
+    ),
+  );
+  const questNames = Object.fromEntries(
+    story.chapters.flatMap((chapter) =>
+      chapter.quests.flatMap(({ id, label }) => (label ? [[id, viewName(label)] as const] : [])),
+    ),
   );
   const defs: QuestDef[] = [];
   const dungeonDefs: DungeonDef[] = [];
@@ -392,6 +440,8 @@ export const questsFromPack = (
     markersByChapter,
     itemBonuses,
     itemBoons,
+    itemNames,
+    questNames,
     ...(towerEnd ? { towerEnd } : {}),
   };
 };

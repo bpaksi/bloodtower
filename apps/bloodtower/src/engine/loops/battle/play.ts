@@ -14,14 +14,14 @@ import { CURSED_ADVANTAGE_LIMIT, countedAdvantages } from "../../rules/corruptio
 import { itemName } from "../../rules/items/index.ts";
 import { poolSides, seatOrder } from "../../rules/purse/index.ts";
 import { GUARD_VIRTUE } from "../../rules/virtues/index.ts";
-import { questItemName } from "../../views/questItems.ts";
+import { type ItemNames, itemNameIn } from "../../views/questItems.ts";
 import { spaceName } from "../chapter/board.ts";
 import { tryChapters } from "../chapter/chapters.ts";
 import { groupById, type PlayState, playState } from "../chapter/playState.ts";
 import { ensureClock, heroSheet, isGameLost, peekClock, setHeroSheet } from "../day/clock.ts";
 import { CORRUPTION_LOSS_LIMIT } from "../day/rules.ts";
 import { BOSS_LINES, bossBeatLine, packedLine } from "../game/boardLines.ts";
-import { ensureQuests, tallyBattle, tryQuests } from "../quest/store.ts";
+import { ensureQuests, fitName, tallyBattle, tryQuests } from "../quest/store.ts";
 import { recordOffer, requestTowerCommand, shellState } from "../session/shellRef.ts";
 import { DEFAULT_TOWER_VOLUME } from "../session/sound.ts";
 import { TOWER_LEVELS } from "../tower/deal.ts";
@@ -694,7 +694,11 @@ export const battleGivePrompt = (heroId: string, round: number) =>
 export const isBattlePrompt = (promptId: string): boolean => promptId.startsWith("battle-");
 
 /** The exact button labels (C4/10 Copy: button.fight, button.retreat, button.attack, ...). */
-export const battleLabel = (promptId: string, nameOf: (heroId: string) => string): string => {
+export const battleLabel = (
+  promptId: string,
+  nameOf: (heroId: string) => string,
+  itemNames?: ItemNames,
+): string => {
   const parts = promptId.split("--");
   const verb = parts[0];
   const last = parts.at(-1) ?? "";
@@ -710,7 +714,8 @@ export const battleLabel = (promptId: string, nameOf: (heroId: string) => string
   if (last === "attack") return "Attack";
   if (last === "guard") return "Guard";
   if (last.startsWith("spell-")) return SPELL_LABEL[last.slice("spell-".length) as SpellId] ?? last;
-  if (last.startsWith("spend-")) return `Spend ${questItemName(last.slice("spend-".length))}`;
+  if (last.startsWith("spend-"))
+    return `Spend ${itemNameIn(itemNames, last.slice("spend-".length))}`;
   return "Choose";
 };
 
@@ -1291,11 +1296,16 @@ export const restoreBattleFrame = (local: BattleLocal): BattleLocal => ({
 
 const PICK_LABEL: Record<string, string> = { attack: "Attack", guard: "Guard" };
 
-const pickLabelOf = (hero: BattleHero, battle: BattleState): string | null => {
+const pickLabelOf = (
+  hero: BattleHero,
+  battle: BattleState,
+  itemNames: ItemNames | undefined,
+): string | null => {
   const action = battle.picks[hero.id];
   if (!action) return null;
   if (action.kind === "spell") return SPELL_LABEL[action.spell];
-  if (action.kind === "spend") return questItemName(action.item);
+  // `pickLabel` holds 60 characters, fewer than an item's name may have.
+  if (action.kind === "spend") return fitName(itemNameIn(itemNames, action.item), 60);
   return PICK_LABEL[action.kind] ?? action.kind;
 };
 
@@ -1455,7 +1465,7 @@ export const battleSceneOf = (
         out: hero.out,
         corruptions: hero.corruptions,
         picked: Boolean(s.picks[hero.id]),
-        pickLabel: pickLabelOf(hero, s),
+        pickLabel: pickLabelOf(hero, s, tryQuests(play)?.itemNames),
         ...(activePick ? { pickKind: activePick.kind } : {}),
         ...(pickWild !== undefined && pickWild > 0 ? { pickWild } : {}),
         fight: roundStrength(hero).strength,
@@ -1478,7 +1488,7 @@ export const battleSceneOf = (
           ? {
               spendable: hero.spendable.map((card) => ({
                 id: card.id,
-                name: questItemName(card.id),
+                name: itemNameIn(tryQuests(play)?.itemNames, card.id),
                 wild: card.wild,
               })),
             }
