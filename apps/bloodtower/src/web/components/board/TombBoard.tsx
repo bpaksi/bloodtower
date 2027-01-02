@@ -42,6 +42,7 @@ export const TOMB_COPY = {
   listenAgain: "Listen again",
   bold: "Bold",
   guard: "On guard",
+  back: "Back to the last fork",
   leave: "Leave",
   /** #1191: what each press costs, in the picker's own words (DEC-492, DEC-587, DEC-497). */
   listenNote: "Listen: a hint of what waits, but then only On guard is left.",
@@ -49,6 +50,7 @@ export const TOMB_COPY = {
   listenKeptNote: "Listen: a hint of what waits. By the Lantern's light you can still go in Bold.",
   boldNote: "Bold: strike first, but a trap hits in full.",
   guardNote: "On guard: a trap hits softer, but a foe strikes first.",
+  backNote: "Back to the last fork, without leaving the Tomb.",
   leaveNote: "Back to the road. The rooms you found stay found.",
   listenLine: "You listen down the corridor.",
   pitTitle: "Who takes the fall?",
